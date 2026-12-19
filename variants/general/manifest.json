@@ -1,0 +1,73 @@
+{
+  "manifest_version": 3,
+  "name": "UploadMacengMethod Local",
+  "version": "{{VERSION}}",
+  "description": "UploadMacengMethod v1.9: prevent TikTok video compression. MP4 patcher built into TikTok Studio.",
+  "minimum_chrome_version": "111",
+  "action": {
+    "default_title": "UploadMacengMethod",
+    "default_popup": "popup.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "permissions": [
+    "storage",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "https://*.tiktok.com/*",
+    "https://tiktok.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.tiktok.com/*"
+      ],
+      "js": [
+        "desktop-mode.js",
+        "page-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://*.tiktok.com/*"
+      ],
+      "js": [
+        "patcher.js",
+        "meta.js",
+        "reencode.js",
+        "sign-setting.js",
+        "desktop-setting.js",
+        "upload-card.js"
+      ],
+      "css": [
+        "upload-card.css"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "bg.mp4",
+        "ffmpeg-worker.js",
+        "vendor/ffmpeg/ffmpeg-core.js",
+        "vendor/ffmpeg/ffmpeg-core.wasm",
+        "ffmpeg-host.html",
+        "ffmpeg-host.js"
+      ],
+      "matches": [
+        "https://*.tiktok.com/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

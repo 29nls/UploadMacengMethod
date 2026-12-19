@@ -1,0 +1,270 @@
+#!/usr/bin/env node
+// Unit suite for src/reencode.js (the content-script wrapper around the hidden
+// extension-iframe host + local FFmpeg worker), loaded through `vm` with a fake
+// DOM/iframe. The real wasm encoder is exercised in Chromium, not here.
+// Usage: node tools/test-reencode.mjs
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SRC = readFileSync(path.join(ROOT, 'src/reencode.js'), 'utf8');
+const EXT_ORIGIN = 'chrome-extension://maceng';
+
+const results = [];
+const record = (id, ok, detail) => results.push({ id, ok: !!ok, detail: detail || '' });
+
+function setup({ host, noDocument = false, noRuntime = false, noLoad = false } = {}) {
+  const frames = [];
+  const winListeners = {};
+  class FakeIframe {
+    constructor() {
+      this.attrs = new Map();
+      this.style = {};
+      this.listeners = {};
+      this.isConnected = false;
+      this.contentWindow = {
+        posts: [],
+        postMessage: (msg, origin, transfer) => {
+          this.contentWindow.posts.push({ msg, origin, transfer: transfer || [] });
+          if (host) host(this, msg, transfer || []);
+        },
+      };
+    }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+    fire(type) { for (const fn of this.listeners[type] || []) fn({ type }); }
+  }
+  const sandbox = {
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (id) => clearTimeout(id),
+    URL,
+    console: { log() {}, warn() {}, error() {} },
+    chrome: noRuntime ? {} : { runtime: { getURL: (p) => EXT_ORIGIN + '/' + p } },
+  };
+  if (!noDocument) {
+    sandbox.document = {
+      documentElement: {
+        appendChild: (f) => {
+          f.isConnected = true;
+          frames.push(f);
+          // a real iframe fires load after its scripts ran
+          if (!noLoad) setTimeout(() => f.fire('load'), 0);
+        },
+      },
+      createElement: (tag) => {
+        if (tag !== 'iframe') throw new Error('unexpected element ' + tag);
+        return new FakeIframe();
+      },
+    };
+  }
+  sandbox.window = {
+    addEventListener: (type, fn) => { (winListeners[type] = winListeners[type] || []).push(fn); },
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(SRC, sandbox, { filename: 'src/reencode.js' });
+  const mkFtyp = (n = 32) => vm.runInContext(
+    '(() => { const u = new Uint8Array(' + n + '); u[4]=0x66; u[5]=0x74; u[6]=0x79; u[7]=0x70; return u.buffer; })()',
+    sandbox);
+  const mkBuf = (n = 32, fill = 0) => vm.runInContext(
+    '(() => { const u = new Uint8Array(' + n + '); u.fill(' + fill + '); return u; })()',
+    sandbox);
+  const fromHost = (frame, data, { origin = EXT_ORIGIN, source = frame.contentWindow } = {}) => {
+    for (const fn of winListeners.message || []) fn({ data, origin, source });
+  };
+  return { sandbox, R: sandbox.MacengReencode, frames, mkFtyp, mkBuf, fromHost };
+}
+
+async function run() {
+  {
+    // happy path: host ready, run posted to iframe, progress + done relayed
+    let frameRef = null;
+    let sent = null;
+    const t = setup({
+      host: (frame, msg, transfer) => {
+        if (msg.type !== 'run') return;
+        frameRef = frame;
+        sent = { msg, transfer };
+        const { fromHost, mkFtyp } = t;
+        fromHost(frame, { maceng: 'reencode', type: 'progress', id: msg.id, progress: 0.5 });
+        fromHost(frame, { maceng: 'reencode', type: 'done', id: 'other', output: mkFtyp(8) }); // foreign id: ignored
+        fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: mkFtyp(64) });
+      },
+    });
+    let progress = [];
+    const out = await t.R.run(t.mkBuf(32, 3), { onProgress: (p) => progress.push(p) });
+    const f = t.frames[0];
+    record('1-happy-path',
+      t.frames.length === 1 && f.isConnected
+      && f.src === EXT_ORIGIN + '/ffmpeg-host.html'
+      && f.style.display === 'none' && f.getAttribute('aria-hidden') === 'true' && f.getAttribute('tabindex') === '-1'
+      && sent && sent.msg.maceng === 'reencode' && sent.msg.type === 'run'
+      && Object.prototype.toString.call(sent.msg.input) === '[object ArrayBuffer]'
+      && sent.transfer.length === 1 && sent.transfer[0] === sent.msg.input
+      && frameRef.contentWindow.posts.length === 1 && frameRef.contentWindow.posts[0].origin === EXT_ORIGIN
+      && out && out.length === 64 && out[4] === 0x66
+      && progress.length === 1 && progress[0] === 0.5,
+      'frames=' + t.frames.length + ' src=' + f.src + ' display=' + f.style.display
+      + ' progress=' + JSON.stringify(progress) + ' out=' + (out && out.length));
+  }
+  {
+    // second run reuses the same iframe
+    let runs = 0;
+    const t = setup({
+      host: (frame, msg) => {
+        if (msg.type !== 'run') return;
+        runs++;
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) });
+      },
+    });
+    await t.R.run(t.mkBuf(16));
+    await t.R.run(t.mkBuf(16));
+    record('2-iframe-reused', t.frames.length === 1 && runs === 2, 'frames=' + t.frames.length + ' runs=' + runs);
+  }
+  {
+    // constants + size/dim caps
+    const { R, frames, mkBuf } = setup();
+    record('3-cap-constants',
+      R.MAX_BYTES === 512 * 1024 * 1024 && R.TIMEOUT_MS === 15 * 60 * 1000
+      && R.tooLarge({ byteLength: R.MAX_BYTES }) === false
+      && R.tooLarge({ byteLength: R.MAX_BYTES + 1 }) === true
+      && R.tooBigDims(4096, 2160) === false && R.tooBigDims(7680, 4320) === true
+      && R.tooBigDims(1080, 1920) === false && R.tooBigDims(null, null) === false,
+      'MAX_BYTES=' + R.MAX_BYTES + ' TIMEOUT_MS=' + R.TIMEOUT_MS);
+    let rejected = false;
+    try { await R.run({ byteLength: R.MAX_BYTES + 1, buffer: mkBuf(1).buffer }); } catch (e) { rejected = /512 MB/.test(e.message); }
+    record('4-too-large-rejected', rejected && frames.length === 0, 'frames=' + frames.length);
+  }
+  {
+    // wrong origin, wrong source, or unmarked messages are ignored
+    let frameRef = null;
+    const t = setup({
+      host: (frame, msg) => {
+        if (msg.type !== 'run') return;
+        frameRef = frame;
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) }, { origin: 'https://evil.example' });
+        t.fromHost(frame, { type: 'done', id: msg.id, output: t.mkFtyp(32) });
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) }, { source: {} });
+        setTimeout(() => t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) }), 5);
+      },
+    });
+    const out = await t.R.run(t.mkBuf(32));
+    record('5-validates-origin-source', !!frameRef && out.length === 32, 'out=' + (out && out.length));
+  }
+  {
+    // invalid output (no ftyp) is refused
+    const t = setup({
+      host: (frame, msg) => {
+        if (msg.type === 'run') t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkBuf(64, 1).buffer });
+      },
+    });
+    let err = null;
+    try { await t.R.run(t.mkBuf(32)); } catch (e) { err = e; }
+    record('6-bad-output', !!err && /tidak valid|invalid/i.test(err.message), 'err=' + (err && err.message));
+  }
+  {
+    // host error relayed
+    const t = setup({
+      host: (frame, msg) => {
+        if (msg.type === 'run') t.fromHost(frame, { maceng: 'reencode', type: 'error', id: msg.id, message: 'FFmpeg gagal (exit 1).' });
+      },
+    });
+    let err = null;
+    try { await t.R.run(t.mkBuf(32)); } catch (e) { err = e; }
+    record('7-host-error', !!err && err.message === 'FFmpeg gagal (exit 1).', 'err=' + (err && err.message));
+  }
+  {
+    // timeout rejects, then sends an abort for that id to the host
+    const t = setup({ host: () => {} });
+    let err = null;
+    try { await t.R.run(t.mkBuf(32), { timeout: 30 }); } catch (e) { err = e; }
+    await new Promise((r) => setTimeout(r, 20));
+    const posts = t.frames[0].contentWindow.posts;
+    const aborted = posts.some((p) => p.msg.type === 'abort');
+    record('8-timeout-aborts',
+      !!err && /batas waktu|timed out/i.test(err.message) && aborted,
+      'err=' + (err && err.message) + ' posts=' + JSON.stringify(posts.map((p) => p.msg.type)));
+  }
+  {
+    // host load never completes -> unavailable after the ready timeout
+    const t = setup({ noLoad: true });
+    let err = null;
+    await Promise.race([
+      t.R.run(t.mkBuf(32)).catch((e) => { err = e; }),
+      new Promise((r) => setTimeout(r, 11000)),
+    ]);
+    record('9-host-not-ready', !!err && /tidak tersedia|unavailable/i.test(err.message), 'err=' + (err && err.message));
+  }
+  {
+    // no runtime / no document -> unavailable immediately
+    const a = setup({ noRuntime: true });
+    const b = setup({ noDocument: true });
+    const okA = a.R.available() === false;
+    const okB = b.R.available() === false;
+    let errA = null, errB = null;
+    try { await a.R.run(a.mkBuf(32)); } catch (e) { errA = e; }
+    try { await b.R.run(b.mkBuf(32)); } catch (e) { errB = e; }
+    record('10-unavailable',
+      okA && okB && !!errA && /tidak tersedia|unavailable/i.test(errA.message)
+      && !!errB && /tidak tersedia|unavailable/i.test(errB.message) && a.frames.length === 0 && b.frames.length === 0,
+      'avail=' + a.R.available() + ',' + b.R.available() + ' frames=' + a.frames.length + ',' + b.frames.length);
+  }
+  {
+    // subarray input that does not own its whole buffer is copied, not detached
+    let sent = null;
+    const t = setup({
+      host: (frame, msg, transfer) => {
+        if (msg.type !== 'run') return;
+        sent = { msg, transfer };
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) });
+      },
+    });
+    const backing = new Uint8Array(64);
+    const view = new Uint8Array(backing.buffer, 16, 32);
+    view[0] = 0xaa;
+    await t.R.run(view);
+    const sentBytes = new Uint8Array(sent.msg.input);
+    record('11-subarray-copied',
+      sentBytes.length === 32 && sentBytes[0] === 0xaa && backing.byteLength === 64,
+      'sent=' + sentBytes.length + ' backing=' + backing.byteLength);
+  }
+  {
+    // ready message from the host marks the iframe ready without waiting for load
+    let sentEarly = false;
+    let readyFrame = null;
+    const t = setup({
+      noLoad: true,
+      host: (frame, msg) => {
+        if (msg.type !== 'run') return;
+        sentEarly = true;
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) });
+      },
+    });
+    const p = t.R.run(t.mkBuf(16));
+    // run() created the iframe synchronously; announce ready without a load event
+    await new Promise((r) => setTimeout(r, 0));
+    readyFrame = t.frames[0];
+    t.fromHost(readyFrame, { maceng: 'reencode', type: 'ready' });
+    const out = await p;
+    record('12-host-ready', sentEarly && !!readyFrame && out.length === 32, 'run posted=' + sentEarly + ' out=' + (out && out.length));
+  }
+  {
+    // structural helper
+    const t = setup();
+    record('13-looks-like-mp4',
+      t.R.looksLikeMp4(t.mkFtyp(16)) === true && t.R.looksLikeMp4(t.mkBuf(16).buffer) === false
+      && t.R.looksLikeMp4(null) === false && t.R.looksLikeMp4(t.mkFtyp(8)) === false,
+      'ftyp=' + t.R.looksLikeMp4(t.mkFtyp(16)) + ' zeros=' + t.R.looksLikeMp4(t.mkBuf(16).buffer));
+  }
+}
+
+await run();
+const failed = results.filter((r) => !r.ok);
+const w = Math.max(4, ...results.map((r) => r.id.length));
+console.log('\nSTATUS  ' + 'CASE'.padEnd(w + 2) + 'DETAIL');
+for (const r of results) console.log((r.ok ? 'PASS' : 'FAIL').padEnd(8) + r.id.padEnd(w + 2) + r.detail);
+console.log('\n' + (results.length - failed.length) + '/' + results.length + ' passed');
+process.exitCode = failed.length ? 1 : 0;

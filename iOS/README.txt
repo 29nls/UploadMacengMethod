@@ -1,0 +1,233 @@
+UPLOADMACENGMETHOD - Chrome/Edge Extension (minimal UI)
+
+Install:
+1. Extract this ZIP.
+2. Open chrome://extensions (or edge://extensions) and enable Developer mode.
+3. Click Load unpacked and select the extracted folder.
+
+Fitur saat ini (v1.9.0): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
+fallback re-encode FFmpeg.wasm lokal, analisis atom/metadata di TikTok Studio, dan halaman Pengaturan.
+Ekstensi tidak mengubah payload publish TikTok dan tidak melakukan pencarian akun. Signature caption & mention
+@maceng.3gp opsional lewat tombol "Signature & mention caption" di Pengaturan (default MATI). Mode desktop
+opsional di browser HP lewat tombol "Mode desktop" (default MATI). Riwayat perubahan ada di bawah.
+
+Tanggung jawab pengguna & afiliasi:
+- Ekstensi ini tidak berafiliasi dengan, tidak disponsori, dan tidak didukung oleh TikTok.
+- Unggah hanya konten milik Anda atau yang Anda punya izin untuk mengunggahnya; Anda bertanggung jawab atas konten yang diunggah.
+- Gunakan ekstensi ini dengan mematuhi Terms of Service dan Community Guidelines TikTok. Penggunaan yang melanggar ketentuan TikTok sepenuhnya menjadi risiko pengguna.
+
+
+v1.1.0: TikTok Web posts made with this extension get the caption signature "✦ UploadMacengMethod @maceng.3gp" (page-hook.js). It is always on and is not exposed as a popup setting.
+
+
+v1.2.0: patcher.js replaced with core v5.0 (+ small MacengMp4Patcher adapter so popup.js keeps working).
+
+
+v1.3.0: Kartu upload "UploadMacengMethod" tampil langsung di halaman TikTok Studio (tombol Pilih Video (AutoPatch)). Video MP4 otomatis di-patch lokal lalu diteruskan ke input upload TikTok. Jika patch gagal, file asli dikirim apa adanya. Popup tetap berfungsi seperti sebelumnya.
+
+v1.3.1: Background kartu upload bisa berupa video. Taruh file video kamu di folder ini dengan nama bg.mp4 (dianjurkan di bawah 10 MB, tanpa suara tidak masalah), lalu Reload extension. Tanpa bg.mp4 kartu memakai background polos.
+
+v1.3: Kartu upload dibuat minimalis. Menampilkan progres patch 0-100%, chip format (H.264/AVC, H.265/HEVC, MP4, MOV), dan info video (resolusi, FPS, bitrate, codec) yang dibaca lokal dari file. Background video tetap lewat bg.mp4 (opsional).
+
+v1.3:
+- Popup disederhanakan: Launch TikTok Studio, Patcher ON/OFF, Buka di Tab Baru. Log, report, dan info video dihapus dari popup.
+- Info video (resolusi, FPS, ukuran, bitrate, codec) + progres patch hanya tampil di TikTok Studio saat Patcher ON.
+- Bahasa kartu di TikTok Studio mengikuti pilihan EN/ID di popup.
+- Perbaikan: video yang dipilih tidak lagi bisa "hilang" (harus pilih 2x). File selalu diteruskan ke TikTok (ter-patch, atau asli jika patch gagal).
+
+v1.3: Tombol Launch TikTok Studio membuka https://www.tiktok.com/tiktokstudio/upload?from=upload (tidak lagi lewat link onelink). Popup dirapikan dengan garis pemisah, label seksi, hint, dan footer.
+
+v1.3.2: Desktop mode otomatis. Di browser HP (Kiwi, Quetta, Lemur, dll) tombol Launch TikTok Studio mengganti User-Agent ke tiktok.com menjadi desktop (desktop-rule.js + background.js) dan desktop-mode.js menyamakan navigator + viewport 1280. Di PC tidak ada perubahan.
+
+v1.3.4: Warna tombol kartu Studio jadi #FE2B54. Toggle Patcher bergaya iOS (ON hijau #4BDF7F). Background tombol Launch TikTok Studio bisa diganti video: taruh bglaunch.mp4 di folder ini (tanpa file itu, background tetap hitam polos).
+
+v1.3.1 (update): Background selalu hitam (tidak ikut mode terang/gelap HP). Bug video background hilang setelah keluar dari Chrome diperbaiki (video diputar ulang otomatis saat kembali). Tab baru: Patcher ON/OFF di kiri, Buka di Tab Baru di kanan. Ditambah bagian "LIHAT PERBEDAANNYA / SEE THE DIFFERENCE" dengan video perbandingan: taruh file compare.mp4 di folder ini. Hint, MACENG v1.3.1 dan 100% LOCAL sekarang di bawah video perbandingan.
+
+
+=====================================================================
+v1.4.0 - UploadMacengMethod
+=====================================================================
+- patcher.js diganti dengan core baru (core UploadMacengMethod FastStart) yang sudah di-rebrand
+  menjadi "UploadMacengMethod" (tag artist/metadata = "UploadMacengMethod"). Ada adapter kecil
+  MacengMp4Patcher supaya upload-card.js tetap berjalan tanpa perubahan.
+- FIX error "'background.scripts' requires manifest version of 2 or lower":
+  background.js dihapus dan blok "background" dibuang dari manifest. Desktop mode
+  sekarang dipasang dari popup (tombol Launch TikTok Studio), jadi manifest bersih
+  dan jalan di Chrome, Kiwi, Lemur, Quetta, dan Orion tanpa error.
+- Tambah shim chrome/browser agar API ekstensi juga jalan di browser WebExtension (Orion iOS).
+- Pre-check file sebelum patch (fragmented MP4 / >4GB ditolak dengan pesan jelas).
+
+Browser yang dituju
+- Android: Chrome, Lemur, Quetta, Kiwi  (Developer mode ON -> "(from .zip/.crx/.user.js)" -> pilih ZIP).
+- iOS: Orion Browser (Settings -> Extensions). Orion tidak punya "Load unpacked";
+  paket ini harus dimuat lewat fitur install ekstensi Orion.
+- PC: Chrome / Edge -> Load unpacked.
+
+
+=====================================================================
+v1.4.1 - Perbaikan audio
+=====================================================================
+- FIX audio delay / tidak sinkron dengan gerakan video: sample rate, jumlah channel, dan
+  AudioSpecificConfig diambil apa adanya dari file sumber (tidak ada label tetap 48 kHz /
+  stereo). Di mdhd hanya creation/modification timestamp yang di-nol-kan; timescale dan
+  stsd audio tidak disentuh. Audio 44.1 kHz (atau 32 kHz) tetap di rate aslinya.
+- FIX suara jadi kecil: jumlah channel asli dipakai, termasuk frame mono untuk ekor
+  senyap — audio mono tetap mono (tidak dilabeli stereo yang menurunkan volume ~3 dB).
+- FIX lagu/sound tidak terdeteksi: sound asli tetap terdeteksi karena yang dipakai ASC
+  asli, bukan ASC tetap 48 kHz stereo.
+- Priming / edit list audio sumber dipertahankan (sinkron A/V lebih akurat).
+- Track audio non-AAC-LC (mis. MP3 di dalam MP4) tidak ditolak: header dan sample table
+  tetap utuh, hanya beberapa sample ekor yang ditimpa filler.
+- Audio hasil patch sama dengan sumber, kecuali beberapa sample ekor yang ditimpa filler.
+
+
+=====================================================================
+v1.4.2 - SoundSafe & CoverSafe (selalu ON)
+=====================================================================
+- Tambah soundsafe-hook.js sebagai content script (MAIN world, document_start) di
+  halaman TikTok. Selalu aktif, tidak ada tombol/toggle baru di popup maupun kartu.
+- Fungsi: saat posting, payload dinormalisasi agar sound asli aman (has_original_audio,
+  buang draft/canvas_config/vedit_segment_info, dll.) dan field cover/thumbnail/poster
+  dikembalikan seperti semula (CoverSafe).
+- Dimuat langsung lewat manifest (content script MAIN world), jadi injector + sinkron
+  setting dari popup tidak diperlukan: fitur permanen ON.
+- Watermark bawaan hook (F R Y 60fps) dimatikan permanen supaya tidak dobel dengan
+  tanda tangan MACENG di page-hook.js.
+
+
+=====================================================================
+v1.4.1 SOUND FIX (rilis akhir: audio fix + SoundSafe & CoverSafe)
+=====================================================================
+- Patch gagal: kartu menampilkan "Gagal" (ID) / "Failed" (EN) berwarna merah + toast alasan,
+  dan video TIDAK dikirim ke TikTok (sebelumnya video asli diteruskan).
+- Tag metadata artist sekarang: "UploadMacengMethod https://tiktok.com/@maceng.3gp".
+
+
+=====================================================================
+v1.4.2 iOS (Orion) - perbaikan install
+=====================================================================
+- FIX "Extensions Error: Something went wrong" di Orion iOS: blok "background" tetap
+  dipertahankan karena Orion menolak paket tanpa background entry. Namun array "scripts"
+  (khusus MV2) dihapus, cukup "service_worker". background.js tetap memasang ulang aturan
+  UA desktop saat install/startup.
+- Semua fitur v1.4.1 (audio fix) dan SoundSafe/CoverSafe tetap ada.
+
+v1.4.3 iOS: patcher.js diganti dengan core UploadMacengMethod FastStart (komentar header dipertahankan, tag "UploadMacengMethod https://tiktok.com/@maceng.3gp") + adapter kecil MacengMp4Patcher agar upload-card.js tetap berfungsi.
+
+
+=====================================================================
+v1.4.4 - perbaikan manifest & versi
+=====================================================================
+- Hapus "background.scripts" (khusus MV2) dari manifest iOS.
+- Tambah "minimum_chrome_version": "111".
+- Tambah host permission apex "https://tiktok.com/*".
+- Versi manifest dan footer sekarang sama: v1.4.4.
+
+
+=====================================================================
+v1.5.0 - Rebrand ke UploadMacengMethod
+=====================================================================
+- Nama produk di manifest, popup, kartu upload, footer, dan dokumentasi diganti
+  dari HIDZZ menjadi UploadMacengMethod (label pendek: MACENG).
+- Semua identifier internal ikut rebrand: class CSS .maceng-*, storage macengLang /
+  macengPatcher, global MacengMeta / MacengMp4Patcher / MacengDesktop, penanda
+  window __MACENG_PAGE_HOOK__, dan pesan MACENG_PAGE_HOOK.
+- Engine patcher menjadi UploadMacengMethod FastStart; tag metadata MP4 menjadi
+  "UploadMacengMethod https://tiktok.com/@maceng.3gp".
+- Handle akun TikTok diganti menjadi @maceng.3gp.
+- Versi manifest dan footer: v1.5.0.
+
+
+=====================================================================
+v1.5.1 - Handle akun @maceng.3gp
+=====================================================================
+- Handle akun TikTok di page-hook.js, signature caption, mention, URL pencarian
+  akun, dan tag metadata MP4 menjadi @maceng.3gp / https://tiktok.com/@maceng.3gp.
+- Versi manifest dan footer: v1.5.1.
+
+
+=====================================================================
+v1.5.2 - Signature ✦ UploadMacengMethod @maceng.3gp
+=====================================================================
+- Prefix signature caption di page-hook.js diganti dari "✦ Upload Method" menjadi
+  "✦ UploadMacengMethod", sehingga signature lengkap menjadi
+  "✦ UploadMacengMethod @maceng.3gp".
+- Pola pendeteksi signature lama ikut diperbarui agar signature yang sudah ada
+  tidak terduplikasi saat publish ulang.
+- Versi manifest dan footer: v1.5.2.
+
+
+=====================================================================
+v1.5.3 - Bersihkan signature lama dan baru saat publish
+=====================================================================
+- Saat publish, page-hook.js sekarang menghapus signature lama
+  "✦ Upload Method @..." DAN signature baru "✦ UploadMacengMethod @..."
+  sebelum menambahkan signature baru satu kali, sehingga caption lama tidak
+  berakhir dengan dua signature.
+- Versi manifest dan footer: v1.5.3.
+
+
+
+=====================================================================
+v1.6.0 - Halaman Pengaturan & About
+=====================================================================
+- Tambah halaman pengaturan & about (options.html + options.js), terdaftar sebagai
+  options_ui (open_in_tab: true) di manifest GENERAL dan iOS.
+- Bagian Settings: toggle Uploader ON/OFF (macengPatcher), pilihan bahasa EN/ID
+  (macengLang), dan status mode desktop (otomatis di browser HP, tidak perlu di desktop).
+- Bagian About: nama produk, versi, deskripsi singkat, info fitur & batas lokal,
+  daftar izin (storage, declarativeNetRequest, host tiktok.com), link akun
+  https://tiktok.com/@maceng.3gp, dan kredit MACENG.
+- Tombol pengaturan (ikon gear) ditambahkan di header popup dan app tab.
+- Pengaturan tersinkron dengan popup lewat chrome.storage.local.
+- Versi manifest dan footer: v1.6.0.
+
+
+=====================================================================
+v1.7.0 - Re-encode fallback, pembersihan metadata, panel analisis
+=====================================================================
+- Fallback re-encode lokal via FFmpeg.wasm yang dibundel (assets/vendor/ffmpeg,
+  @ffmpeg/core 0.12.10, offline, tanpa CDN). Dipicu saat patcher FastStart menolak
+  file (fragmented/multi-mdat/tabel rusak/gagal verifikasi). Batas input 512 MB dan
+  dimensi 4096 px, timeout 15 menit; jika gagal tetap fail-closed (video tidak
+  dikirim). Hasil re-encode di-patch ulang dan diverifikasi ulang sebelum dikirim.
+- Pembersihan metadata: ©too = "UploadMacengMethod https://tiktok.com/@maceng.3gp",
+  ©ART = "UploadMacengMethod", tag ©cmt lama dihapus, entri mdta encoder/artist/comment
+  lama dibersihkan; metadata lain (©nam, covr, key mdta tak terkait) dipertahankan
+  dan disatukan dalam satu pohon udta kanonik.
+- Panel analisis atom/metadata di kartu upload: daftar atom top-level + anak moov,
+  tag metadata, dan peringatan seperti fragmented/multi-mdat/HDR/resolusi/fps,
+  dengan toggle Analysis/Analisis.
+- Versi manifest dan footer: v1.7.0.
+
+
+=====================================================================
+v1.8.0 - Mitigasi ToS: payload tidak dimodifikasi & signature opsional
+=====================================================================
+- Menghapus soundsafe-hook.js beserta normalisasi flag publish (kualitas/audio/
+  bitrate/sound). Ekstensi tidak lagi mengubah payload publish TikTok dan tidak
+  lagi menimpa JSON.stringify.
+- Signature caption & mention @maceng.3gp sekarang opsional, default MATI,
+  diatur lewat tombol "Signature & mention caption" di halaman Pengaturan
+  (storage macengSign). Saat mati: caption tidak diubah, tidak ada pencarian
+  akun, dan page hook tidak dipasang. Saat aktif: caption publish diberi
+  signature dan mention seperti sebelumnya.
+- Versi manifest dan footer: v1.8.0.
+
+
+=====================================================================
+v1.9.0 - Mitigasi ToS lanjutan: tanpa lookup akun, metadata minimal, desktop opsional
+=====================================================================
+- Page hook tidak lagi melakukan pencarian akun otomatis ke endpoint internal TikTok
+  (/api/upload/search/user/, /api/search/user/full/) dan tidak memakai cookie sesi untuk
+  lookup. Mention memakai handle statis @maceng.3gp dengan user_id 0 tanpa sec_uid.
+  Signature caption tetap opsional (default MATI).
+- Pembersihan metadata MP4 sekarang hanya memperbarui tag encoder ©too menjadi
+  "UploadMacengMethod" (tanpa URL/handle). ©ART, ©cmt, mdta artist/comment, dan metadata
+  lain dipertahankan; tidak ada tag artist yang ditimpa atau dihapus.
+- Mode desktop sekarang opsional, default MATI, lewat tombol "Mode desktop" di Pengaturan
+  (storage macengDesktop) dan hanya tersedia di browser HP. Aturan DNR User-Agent dibatasi
+  ke request main_frame; muat ulang TikTok Studio setelah mengubah. Tidak lagi aktif otomatis.
+- Tambah catatan tanggung jawab pengguna dan ketidakafiliasian dengan TikTok di README
+  dan halaman Pengaturan.
+- Versi manifest dan footer: v1.9.0.

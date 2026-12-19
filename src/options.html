@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>UPLOADMACENGMETHOD — Settings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="options">
+<main class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark"><span></span></div>
+      <div>
+        <div class="brand-title">UPLOADMACENGMETHOD</div>
+        <div class="brand-sub" id="subtitle"></div>
+      </div>
+    </div>
+    <div class="topbar-controls">
+      <div class="lang-switch">
+        <button id="langEn" class="lang" type="button">EN</button>
+        <button id="langId" class="lang" type="button">ID</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="divider"></div>
+
+  <section class="options-section" aria-labelledby="settingsLabel">
+    <div class="section-label"><span id="settingsLabel"></span><i></i></div>
+    <div class="card">
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="patcherTitle"></div>
+          <div class="option-desc" id="patcherDesc"></div>
+        </div>
+        <button id="patcherBtn" class="action action-toggle option-toggle" type="button" aria-pressed="true">
+          <span class="sw"><i></i></span>
+          <span id="patcherText"></span>
+        </button>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="signToggleTitle"></div>
+          <div class="option-desc" id="signToggleDesc"></div>
+        </div>
+        <button id="signToggleBtn" class="action action-toggle option-toggle" type="button" aria-pressed="false">
+          <span class="sw"><i></i></span>
+          <span id="signToggleText"></span>
+        </button>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="desktopTitle"></div>
+          <div class="option-desc" id="desktopDesc"></div>
+        </div>
+        <button id="desktopBtn" class="action action-toggle option-toggle" type="button" aria-pressed="false">
+          <span class="sw"><i></i></span>
+          <span id="desktopToggleText"></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="options-section" aria-labelledby="aboutLabel">
+    <div class="section-label"><span id="aboutLabel"></span><i></i></div>
+    <div class="card">
+      <div class="about-head">
+        <div class="brand-mark"><span></span></div>
+        <div>
+          <div class="about-name">UploadMacengMethod</div>
+          <div class="about-meta"><span id="versionText">v{{VERSION}}</span> · <span>MACENG</span></div>
+        </div>
+      </div>
+      <p class="about-desc" id="aboutDesc"></p>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="localTitle"></div>
+          <div class="option-desc" id="localDesc"></div>
+        </div>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="patchTitle"></div>
+          <div class="option-desc" id="patchDesc"></div>
+        </div>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="analysisTitle"></div>
+          <div class="option-desc" id="analysisDesc"></div>
+        </div>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="cleanTitle"></div>
+          <div class="option-desc" id="cleanDesc"></div>
+        </div>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="signTitle"></div>
+          <div class="option-desc" id="signDesc"></div>
+        </div>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="deskTitle"></div>
+          <div class="option-desc" id="deskDesc"></div>
+        </div>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="accountTitle"></div>
+          <div class="option-desc" id="accountDesc"></div>
+        </div>
+        <a class="link-btn" id="accountLink" href="https://tiktok.com/@maceng.3gp" target="_blank" rel="noreferrer noopener">@maceng.3gp<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="options-section" aria-labelledby="permLabel">
+    <div class="section-label"><span id="permLabel"></span><i></i></div>
+    <div class="card">
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-desc" id="permStorageDesc"></div>
+        </div>
+        <span class="perm-code">storage</span>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-desc" id="permDnrDesc"></div>
+        </div>
+        <span class="perm-code">declarativeNetRequest</span>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-desc" id="permHostDesc"></div>
+        </div>
+        <span class="perm-code">tiktok.com</span>
+      </div>
+    </div>
+  </section>
+
+  <p class="about-desc" id="disclaimer"></p>
+  <p class="credits" id="credits"></p>
+  <footer class="foot"><span>MACENG</span><i></i><span>{{FOOTER_VERSION}}</span><i></i><span>100% LOCAL</span></footer>
+</main>
+<script src="desktop-rule.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

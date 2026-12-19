@@ -1,0 +1,620 @@
+if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { globalThis.chrome = browser; } catch (e) {} }
+(() => {
+  'use strict';
+  if (window.__macengCardLoaded) return;
+  window.__macengCardLoaded = true;
+
+  const STR = {
+    en: { prompt: 'DROP VIDEO IN HERE', pick: 'Select Video', change: 'Change Video',
+          ready: 'Ready', reading: 'Reading…', analyzing: 'Analyzing…', patching: 'Patching…', reencoding: 'Re-encoding…', preparing: 'Preparing…', done: 'Done', failed: 'Failed',
+          res: 'Resolution', fps: 'FPS', size: 'Size', bitrate: 'Bitrate', codec: 'Codec',
+          busy: 'Still processing a video…', fail: 'Patch failed, video not sent: ',
+          analysis: 'Analysis', atoms: 'Atoms', metadata: 'Metadata', warnings: 'Warnings',
+          none: 'None', more: '+{n} more', tagImage: 'image', moovChildren: 'moov boxes',
+          wFragmented: 'Fragmented MP4', wMultiMdat: 'Multiple mdat', wNoAudio: 'No audio track',
+          wHdr: 'HDR', wResHigh: 'Above 4K', wFpsHigh: 'High FPS', wSizeLarge: 'Large file' },
+    id: { prompt: 'MASUKKAN VIDEO DI SINI', pick: 'Pilih Video', change: 'Ganti Video',
+          ready: 'Siap', reading: 'Membaca…', analyzing: 'Analisis…', patching: 'Patch…', reencoding: 'Encode ulang…', preparing: 'Menyiapkan…', done: 'Selesai', failed: 'Gagal',
+          res: 'Resolusi', fps: 'FPS', size: 'Ukuran', bitrate: 'Bitrate', codec: 'Codec',
+          busy: 'Masih memproses video…', fail: 'Patch gagal, video tidak dikirim: ',
+          analysis: 'Analisis', atoms: 'Atom', metadata: 'Metadata', warnings: 'Peringatan',
+          none: 'Tidak ada', more: '+{n} lainnya', tagImage: 'gambar', moovChildren: 'box moov',
+          wFragmented: 'MP4 terfragmentasi', wMultiMdat: 'mdat lebih dari satu', wNoAudio: 'Tanpa trek audio',
+          wHdr: 'HDR', wResHigh: 'Di atas 4K', wFpsHigh: 'FPS tinggi', wSizeLarge: 'File besar' }
+  };
+  let lang = /^id/i.test(navigator.language || '') ? 'id' : 'en';
+  let enabled = true, busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
+  // Inputs we are handing a patched file to right now. A synthetic "change" whose
+  // target is one of these must not reach TikTok before input.files is in place;
+  // every other file input (and every other event) is left completely alone.
+  const delivering = new WeakSet();
+  const analysisData = new WeakMap();
+  const S = (k) => (STR[lang] && STR[lang][k]) || STR.en[k] || k;
+
+  /* ---------- shared settings (set from the extension popup) ---------- */
+  const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
+  if (store) {
+    try {
+      store.get({ macengLang: null, macengPatcher: true }, (r) => {
+        if (r && r.macengLang) lang = r.macengLang;
+        enabled = !r || r.macengPatcher !== false;
+        applyLang(); schedule();
+      });
+      chrome.storage.onChanged.addListener((ch, area) => {
+        if (area !== 'local') return;
+        if (ch.macengLang && ch.macengLang.newValue) { lang = ch.macengLang.newValue; applyLang(); }
+        if (ch.macengPatcher) { enabled = ch.macengPatcher.newValue !== false; schedule(); }
+      });
+    } catch (_) {}
+  }
+
+  const isVideoInput = (el) => el && el.tagName === 'INPUT' && el.type === 'file' &&
+    (!el.accept || /video|mp4|mov/i.test(el.accept));
+  const findInput = () => Array.from(document.querySelectorAll('input[type="file"]')).find(isVideoInput) || null;
+
+  function toast(msg) {
+    let el = document.querySelector('.maceng-toast');
+    if (!el) { el = document.createElement('div'); el.className = 'maceng-toast'; (document.body || document.documentElement).appendChild(el); }
+    el.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.remove(), 3500);
+  }
+  // Caption editor heuristics, most specific first. Returns the hit or null.
+  // Anything contenteditable/textarea/role=textbox that sits in the page chrome
+  // (header/nav/footer/search/comment box) is not a caption editor.
+  const EDITOR_HINTS = '.public-DraftEditor-content, [data-contents="true"], [class*="caption-editor" i], ' +
+    '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], [role="textbox"], textarea';
+  const CAPTION_HINT = /caption|captiontextarea|judul|deskripsi|description|keterangan|keterangan video|\bpost\b|posting|title|ceritakan|tulis|write|add a|tambahkan/i;
+  const NOT_EDITOR = 'header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"], [role="search"], ' +
+    '[type="search"], [class*="search" i], [id*="search" i], [aria-label*="search" i], [placeholder*="search" i], ' +
+    '[class*="comment" i], [data-e2e*="comment" i], [data-e2e*="search" i]';
+  const visible = (el) => {
+    try { const s = getComputedStyle(el); return !(s && (s.display === 'none' || s.visibility === 'hidden')); }
+    catch (_) { return false; }
+  };
+  const closestAny = (el, sel) => {
+    let cur = el;
+    for (let i = 0; i < 24 && cur && cur.nodeType === 1; i++, cur = cur.parentElement) {
+      try { if (cur.matches(sel)) return cur; } catch (_) { return null; }
+    }
+    return null;
+  };
+  function hintText(el) {
+    let s = '';
+    try { s = [el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('name'), el.getAttribute('data-e2e'), el.className].join(' '); }
+    catch (_) {}
+    return String(s || '');
+  }
+  function editorCandidate() {
+    let all;
+    try { all = Array.from(document.querySelectorAll(EDITOR_HINTS)); } catch (_) { return null; }
+    for (const el of all) {
+      if (!visible(el)) continue;
+      if (closestAny(el, NOT_EDITOR)) continue;
+      // A textbox that is only a caption by its own label/attr still counts; an
+      // unlabeled one inside a <form>/dialog counts; loose ones in page chrome do not.
+      const scoped = closestAny(el, 'form, [role="dialog"], [aria-modal="true"]');
+      const hint = CAPTION_HINT.test(hintText(el));
+      if (hint || scoped) return { el, signal: hint ? 'caption-hint' : 'scoped-editor' };
+    }
+    return null;
+  }
+  let editorElsewhere = false;
+  function isEditorPage() {
+    const hit = editorCandidate();
+    editorElsewhere = !hit && !!closestAny(document.activeElement, 'input, textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], [role="textbox"]');
+    return !!hit;
+  }
+  function dashed(el) {
+    try { const s = getComputedStyle(el); return ['Top','Right','Bottom','Left'].some(k => s['border' + k + 'Style'] === 'dashed'); }
+    catch (_) { return false; }
+  }
+  function findZone(start) {
+    let cur = start, fallback = null;
+    for (let i = 0; i < 14 && cur && cur !== document.body; i++, cur = cur.parentElement) {
+      if (dashed(cur)) return cur;
+      const r = cur.getBoundingClientRect();
+      if (r.width >= 240 && r.height >= 140 && r.height < 900 &&
+          !cur.querySelector('header, nav, [role="tablist"]') && !fallback) fallback = cur;
+    }
+    return fallback;
+  }
+
+  /* ---------- card helpers (all null-safe: the card may not exist yet) ---------- */
+  const q = (card, s) => card.querySelector(s);
+  function applyLang() {
+    const card = document.querySelector('.maceng-card');
+    if (!card) return;
+    card.querySelectorAll('[data-i]').forEach(n => { n.textContent = S(n.dataset.i); });
+    q(card, '.maceng-state').textContent = S(card.dataset.state || 'ready');
+    q(card, '.maceng-btn').textContent = S(card.dataset.btn || 'pick');
+    if (analysisData.has(card)) renderAnalysis(card, analysisData.get(card));
+  }
+  function setState(card, key) {
+    if (!card) return;
+    card.dataset.state = key;
+    q(card, '.maceng-state').textContent = S(key);
+  }
+  function paint(card, n) {
+    if (!card) return;
+    q(card, '.maceng-pct').textContent = n + '%';
+    q(card, '.maceng-track i').style.width = n + '%';
+  }
+
+  /* ---------- analysis panel (atoms / metadata tags / warnings) ---------- */
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = String(text);
+    return n;
+  }
+  function setAnalysisOpen(card, open) {
+    if (!card) return;
+    const btn = q(card, '.maceng-analysis-btn');
+    const panel = q(card, '.maceng-analysis');
+    if (btn) btn.setAttribute('aria-expanded', String(!!open));
+    if (panel) { if (open) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', ''); }
+  }
+  function warnText(w) {
+    if (!w || !w.code) return '';
+    if (w.code === 'fragmented') return S('wFragmented') + (w.types && w.types.length ? ' (' + w.types.join(', ') + ')' : '');
+    if (w.code === 'multi-mdat') return S('wMultiMdat') + (w.count ? ' ×' + w.count : '');
+    if (w.code === 'no-audio') return S('wNoAudio');
+    if (w.code === 'hdr') return S('wHdr') + (w.label ? ': ' + w.label : '');
+    if (w.code === 'res-high') return S('wResHigh') + (w.w != null && w.h != null ? ' (' + w.w + '×' + w.h + ')' : '');
+    if (w.code === 'fps-high') return S('wFpsHigh') + (w.fps ? ' (' + w.fps + ' fps)' : '');
+    if (w.code === 'size-large') return S('wSizeLarge');
+    return String(w.code);
+  }
+  function addAtomRows(container, rows, cap) {
+    const list = Array.isArray(rows) ? rows : [];
+    const F = globalThis.MacengMeta && globalThis.MacengMeta.fmt;
+    const sizeText = (n) => (F && F.size ? F.size(n || 0) : String(n || 0));
+    const limit = Math.min(list.length, cap);
+    for (let i = 0; i < limit; i++) {
+      const r = list[i] || {};
+      const row = el('div', 'maceng-atom');
+      row.appendChild(el('b', null, r.type || '?'));
+      row.appendChild(el('span', null, sizeText(r.size)));
+      container.appendChild(row);
+    }
+    if (list.length > cap) container.appendChild(el('span', 'maceng-an-empty', S('more').replace('{n}', list.length - cap)));
+  }
+  function renderAnalysis(card, meta) {
+    if (!card) return;
+    analysisData.set(card, meta || null);
+    const atomsBox = q(card, '.maceng-an-atoms');
+    const moovBox = q(card, '.maceng-an-moov');
+    const tagsBox = q(card, '.maceng-an-tags');
+    const warnBox = q(card, '.maceng-an-warnings');
+    if (!atomsBox || !moovBox || !tagsBox || !warnBox) return;
+    atomsBox.textContent = '';
+    moovBox.textContent = '';
+    tagsBox.textContent = '';
+    warnBox.textContent = '';
+
+    const atoms = meta && Array.isArray(meta.atoms) ? meta.atoms : [];
+    if (!atoms.length) atomsBox.appendChild(el('span', 'maceng-an-empty', S('none')));
+    else addAtomRows(atomsBox, atoms, 12);
+
+    const moovKids = meta && Array.isArray(meta.moovChildren) ? meta.moovChildren : [];
+    if (moovKids.length) {
+      moovBox.appendChild(el('span', 'maceng-an-sub', S('moovChildren')));
+      addAtomRows(moovBox, moovKids, 8);
+    }
+
+    const F = globalThis.MacengMeta && globalThis.MacengMeta.fmt;
+    const sizeText = (n) => (F && F.size ? F.size(n || 0) : String(n || 0));
+    const tags = meta && Array.isArray(meta.tags) ? meta.tags : [];
+    if (!tags.length) tagsBox.appendChild(el('span', 'maceng-an-empty', S('none')));
+    else {
+      const cap = 20;
+      const limit = Math.min(tags.length, cap);
+      for (let i = 0; i < limit; i++) {
+        const t = tags[i] || {};
+        const row = el('div', 'maceng-tag');
+        row.appendChild(el('b', null, t.key || '?'));
+        let val;
+        if (t.kind === 'image') val = S('tagImage') + ' · ' + sizeText(t.size);
+        else if (t.value) val = t.value;
+        else if (t.size != null) val = sizeText(t.size);
+        else val = '—';
+        row.appendChild(el('span', null, val));
+        tagsBox.appendChild(row);
+      }
+      if (tags.length > cap) tagsBox.appendChild(el('span', 'maceng-an-empty', S('more').replace('{n}', tags.length - cap)));
+    }
+
+    const warns = meta && Array.isArray(meta.warnings) ? meta.warnings : [];
+    if (!warns.length) warnBox.appendChild(el('span', 'maceng-an-empty', S('none')));
+    else for (const w of warns) {
+      const chip = el('span', 'maceng-warn' + (w && w.code === 'no-audio' ? ' info' : ''), warnText(w));
+      if (w && w.code) chip.dataset.w = w.code;
+      warnBox.appendChild(chip);
+    }
+  }
+
+  // Stage-based progress: each percentage below is set by work that actually
+  // finished (read/chunk boundaries, patch, verify, deliver), never a timer.
+  const STAGE = { readEnd: 45, patchDone: 60, verifyDone: 85, reencodeStart: 50, reencodeEnd: 80, repatchDone: 90, delivered: 100 };
+  // Peak memory is roughly input + output (a 3.9 GB file needs ~8 GB): a format ceiling, not a practical one.
+  const MAX_BYTES = 0xFFFFFFFF;
+  const MAX_SIZE_MSG = 'File > 4 GB tidak didukung. File too large (max 4 GB).';
+  const EMPTY_MSG = 'File kosong. Empty file.';
+  const REENCODE_MAX_MSG = 'Patch gagal; file > 512 MB tidak dapat di-encode ulang. Patch failed; file is too large to re-encode (max 512 MB).';
+  const REENCODE_DIM_MSG = 'Patch gagal; resolusi > 4K tidak didukung untuk encode ulang. Patch failed; resolution above 4K is not supported for re-encode.';
+  function setField(card, k, v) { if (card) q(card, '[data-f="' + k + '"]').textContent = v; }
+  function markChips(card, meta) {
+    if (!card) return;
+    card.querySelectorAll('.maceng-chips i').forEach(c => {
+      const k = c.dataset.k;
+      c.classList.toggle('on', !!meta && (k === meta.codecKey || k === meta.container.toLowerCase()));
+    });
+  }
+  function showInfo(card, file, meta) {
+    if (!card) return;
+    const F = globalThis.MacengMeta.fmt;
+    q(card, '.maceng-file').textContent = file.name;
+    setField(card, 'res', F.res(meta));
+    setField(card, 'fps', F.fps(meta));
+    setField(card, 'size', F.size(file.size));
+    setField(card, 'bitrate', F.bitrate(meta));
+    setField(card, 'codec', meta ? meta.codec : '—');
+    renderAnalysis(card, meta);
+    card.classList.add('has-file');
+  }
+  // One buffer for the whole file: the page holds this single copy plus the
+  // patcher's own output, regardless of how chunks arrive.
+  async function readAll(file, card) {
+    const CH = 8 * 1024 * 1024;
+    const out = new Uint8Array(file.size);
+    for (let o = 0; o < file.size; o += CH) {
+      const end = Math.min(o + CH, file.size);
+      out.set(new Uint8Array(await file.slice(o, end).arrayBuffer()), o);
+      paint(card, Math.round(end / file.size * STAGE.readEnd));
+    }
+    paint(card, STAGE.readEnd);
+    return out;
+  }
+
+  // Hand a file to TikTok's own input exactly once. input.files is set BEFORE any
+  // flag is raised, so a synthetic event (ours or a re-entrant one) that fires
+  // while a handler is running sees the patched file and is not gated; the gate
+  // holds only during the two dispatch calls, and the finally block guarantees
+  // it is released even if a page handler throws.
+  function deliver(input, file) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    const had = delivering.has(input);
+    delivering.add(input);
+    try {
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    } finally { picked.delete(input); if (!had) delivering.delete(input); }
+  }
+
+  /* ---------- upload button discovery ----------
+     Ordered layers; the first one that yields an element wins. Every layer is
+     individually safe (a miss returns null, never throws into the page):
+       own   : our own overlay/card — never the page's button (regression guard)
+       attrs : nearest clickable ancestor of input[type=file] (accept video)
+       label : label[for=<input id>] of that input
+       zone  : clickable element inside the upload zone matching a text/label hint
+       e2e   : [data-e2e*="upload"]-style attribute as a hint only
+     No input at all -> icon-only layouts fall back to the input (or none) as
+     the handle; the overlay always calls openPicker(), which clicks the input. */
+  const CLICKABLE = 'button, label, [role="button"], [data-e2e*="upload" i], [class*="upload" i]';
+  const BTN_TEXT = /pilih video|select video|choose video|unggah video|upload video|vídeo|vidéo|video hochladen|uw video|carica video|動画を選択|视频|上傳|上传|동영상|видео/i;
+  const UPLOAD_ATTR = '[data-e2e*="upload" i], [data-testid*="upload" i], [aria-label*="upload" i], [aria-label*="unggah" i], [title*="upload" i], [title*="unggah" i]';
+  // Our own overlay/card, and anything inside it, is never the page's button.
+  function inOwn(el) {
+    let cur = el;
+    for (let i = 0; i < 24 && cur && cur.nodeType === 1 && cur !== document.body; i++, cur = cur.parentElement) {
+      try { if (cur.matches('.maceng-overlay, .maceng-card')) return true; } catch (_) { return false; }
+    }
+    return false;
+  }
+  function clickableIn(el) {
+    const found = closestAny(el, CLICKABLE);
+    return found && found !== document.body && !inOwn(found) ? found : null;
+  }
+  function isButtonish(el) {
+    try { if (el.matches('button, [role="button"]')) return true; } catch (_) { return false; }
+    return false;
+  }
+  const hit = (layer, el, input) => ({ layer, el: el || null, input: input || null });
+  const owningLabel = (input) => {
+    let lab = null;
+    try { lab = input.closest('label'); } catch (_) {}
+    if (lab || !input.id) return lab;
+    try { return document.querySelector('label[for="' + String(input.id).replace(/["\\]/g, '\\$&') + '"]'); } catch (_) { return null; }
+  };
+  function discoverButton() {
+    const input = findInput();
+    if (input) {
+      // label: the input's own <label>, which usually carries the visible text.
+      const lab = owningLabel(input);
+      if (lab && visible(lab) && !inOwn(lab)) return hit('label', lab, input);
+      // attrs: nearest clickable ancestor of the input.
+      const anc = clickableIn(input.parentElement);
+      if (anc && visible(anc)) return hit('attrs', anc, input);
+    }
+    // zone: text/label hints, searched only inside the upload zone, and only
+    // among button-ish elements (so a wrapper's paragraph text is never a hit).
+    const anchor = (input && (owningLabel(input) || input.parentElement)) || null;
+    const zone = (anchor && (findZone(anchor) || anchor.parentElement)) || null;
+    if (zone) {
+      const cands = [];
+      for (const el of [zone].concat(Array.from(zone.children || []))) {
+        if (isButtonish(el) || el.tagName === 'LABEL' || el.tagName === 'A') cands.push(el);
+        if (el && el.querySelectorAll) cands.push(...Array.from(el.querySelectorAll('button, [role="button"], label, a[role="button"]')));
+      }
+      for (const el of cands) {
+        if (!el || inOwn(el) || !visible(el)) continue;
+        const t = String(el.textContent || '').trim() + ' ' + hintText(el);
+        if (BTN_TEXT.test(t)) return hit('zone', el, input);
+      }
+    }
+    // e2e: attribute hints only, and never taken as the sole signal — the
+    // attribute must sit on a clickable element, not merely near the drop area.
+    try {
+      for (const el of Array.from(document.querySelectorAll(UPLOAD_ATTR))) {
+        if (inOwn(el) || !isButtonish(el) || !visible(el)) continue;
+        return hit('e2e', el, input);
+      }
+    } catch (_) {}
+    if (input) return hit('input', null, input);
+    return null;
+  }
+
+  // Fallback for files the FastStart patcher rejects (fragmented MP4, multiple
+  // mdat, broken sample tables, failed verification): re-encode locally through
+  // the bundled FFmpeg.wasm worker, then run the patcher again so the audio-tail
+  // trick, metadata tag and verification all apply to the new container. Fails
+  // closed (video not delivered) when the encoder is unavailable, the file is
+  // over the wasm size cap, or either step errors.
+  async function reencodeFallback(bytes, card, meta, originalErr) {
+    const R = globalThis.MacengReencode;
+    if (!R || !R.available()) throw originalErr;
+    if (R.tooLarge(bytes)) throw new Error(REENCODE_MAX_MSG);
+    if (meta && R.tooBigDims(meta.w, meta.h)) throw new Error(REENCODE_DIM_MSG);
+    setState(card, 'reencoding');
+    let painted = STAGE.reencodeStart;
+    paint(card, painted);
+    const encoded = await R.run(bytes, {
+      onProgress: (p) => {
+        const n = STAGE.reencodeStart + Math.round(p * (STAGE.reencodeEnd - STAGE.reencodeStart));
+        if (n > painted) { painted = n; paint(card, n); }
+      },
+    });
+    if (painted < STAGE.reencodeEnd) paint(card, STAGE.reencodeEnd);
+    setState(card, 'patching');
+    const res = globalThis.MacengMp4Patcher.processAndReport(encoded);
+    paint(card, STAGE.repatchDone);
+    return res;
+  }
+
+  async function processFile(file, pickedInput) {
+    if (busy) { toast(S('busy')); return; }
+    busy = true;
+    const card = document.querySelector('.maceng-card');
+    if (card) {
+      card.classList.add('busy', 'has-file');
+      q(card, '.maceng-file').textContent = file.name;
+      ['res','fps','bitrate','codec'].forEach(k => setField(card, k, '…'));
+      setField(card, 'size', globalThis.MacengMeta ? globalThis.MacengMeta.fmt.size(file.size) : '…');
+      markChips(card, null);
+      setAnalysisOpen(card, false);
+      renderAnalysis(card, null);
+    }
+    paint(card, 0);
+    setState(card, 'reading');
+
+    let out = null, note = '';
+    try {
+      // Reject empty/oversized files before anything is read or allocated.
+      if (!file.size) throw new Error(EMPTY_MSG);
+      if (file.size > MAX_BYTES) throw new Error(MAX_SIZE_MSG);
+      const bytes = await readAll(file, card);
+      setState(card, 'analyzing');
+      let meta = null;
+      try {
+        const M = globalThis.MacengMeta;
+        meta = M && M.analyze ? M.analyze(bytes) : M.parse(bytes);
+      } catch (_) {
+        try { meta = globalThis.MacengMeta.parse(bytes); } catch (_) {}
+      }
+      showInfo(card, file, meta);
+      markChips(card, meta);
+
+      setState(card, 'patching');
+      let res = null;
+      try {
+        res = globalThis.MacengMp4Patcher.processAndReport(bytes);
+        paint(card, STAGE.patchDone);   // processAndReport resolves only after verification passed
+        paint(card, STAGE.verifyDone);
+      } catch (patchErr) {
+        res = await reencodeFallback(bytes, card, meta, patchErr);
+      }
+
+      setState(card, 'preparing');
+      out = new File([res.bytes], file.name, { type: 'video/mp4', lastModified: Date.now() });
+    } catch (err) {
+      note = S('fail') + (err && err.message ? err.message : err);
+    }
+
+    // Patch berhasil -> kirim ke TikTok. Patch gagal -> JANGAN kirim apa pun (video asli tidak diteruskan).
+    const target = (pickedInput && pickedInput.isConnected) ? pickedInput : (findInput() || pickedInput);
+    if (!note) {
+      try {
+        if (target) { deliver(target, out); paint(card, STAGE.delivered); }
+        else toast('Input TikTok tidak ditemukan');
+      } catch (err) { toast(String(err && err.message || err)); }
+    } else {
+      try { if (target) target.value = ''; } catch (_) {}   // kosongkan input agar bisa pilih file yang sama lagi
+    }
+
+    if (card) card.classList.toggle('failed', !!note);
+    if (note) { paint(card, 0); }
+    setState(card, note ? 'failed' : 'done');
+    if (note) toast(S('failed') + ' - ' + note);
+    busy = false;
+    if (card) {
+      card.classList.remove('busy');
+      card.dataset.btn = 'change';
+      q(card, '.maceng-btn').textContent = S('change');
+    }
+    // Errs toward keeping the card: the overlay is dropped only when a caption
+    // editor is actually present (or the user is typing somewhere else), and the
+    // MutationObserver re-decorates once the editor closes.
+    setTimeout(() => {
+      if (!card || !card.isConnected) return;
+      const ed = isEditorPage();
+      if ((ed && !editorElsewhere) || (editorElsewhere && !globalThis.__macengKeepCard)) removeOverlay();
+    }, 800);
+  }
+
+  /* Intercept at the very top of the capture path (window), registered at document_start,
+     so TikTok never sees the unpatched file — for both "input" and "change".
+     Hub, not suppress: the page's own handlers MUST still run, because TikTok reads
+     the file from the very <input> we are about to replace. The window listener only
+     claims the event (capture on window, then stopPropagation), records it and queues
+     the coherent dispatch: patch first, then deliver once, then re-dispatch one
+     synthetic event that the page receives normally. It is a no-op outside video
+     file inputs, so unrelated events never touch the page. */
+  function claim(e) { try { e.stopPropagation(); } catch (_) {} }
+  function onPick(e) {
+    const t = e.target;
+    if (!isVideoInput(t)) return;
+    // Our own hand-off passes through untouched: the page must receive it (it
+    // reads the file from this very input). Claiming here would drop the event.
+    if (delivering.has(t)) return;
+    if (!enabled || !t.files || !t.files.length) return;       // cleared input (e.g. after a failed patch): let TikTok handle it
+    claim(e);
+    if (e.type !== 'change') return;                            // one run per pick: "input" only marks the selection
+    picked.add(t);                                              // arm only after the event left the page's handlers
+    setTimeout(() => {
+      if (!picked.delete(t)) return;                             // busy: the second pick was refused, drop it here
+      const f = t.files && t.files[0];
+      if (f) processFile(f, t); else release(t);
+    }, 0);
+  }
+  const picked = new WeakSet();
+  // Return the input after a failed patch without a change event; the card's
+  // change button then clears .value so the same file can be picked again.
+  function release(input) {
+    try { input.files = new DataTransfer().files; } catch (_) {
+      try { input.value = ''; } catch (_) {}
+    }
+  }
+  window.addEventListener('change', onPick, true);
+  window.addEventListener('input', onPick, true);
+
+  function removeOverlay() {
+    document.querySelectorAll('.maceng-overlay').forEach(n => n.remove());
+    document.querySelectorAll('.maceng-zone').forEach(n => n.classList.remove('maceng-zone'));
+  }
+
+  function openPicker() {
+    // A real click on TikTok's own button/label keeps its internal state normal;
+    // icon-only layouts have no such element and go straight to the input.
+    if (nativeBtn && nativeBtn.isConnected) { nativeBtn.click(); return; }
+    const found = discoverButton();
+    if (found && found.el && found.el.isConnected) { found.el.click(); return; }
+    const i = (found && found.input) || findInput();
+    if (i) i.click();
+  }
+
+  function decorate() {
+    if (!enabled || isEditorPage()) { removeOverlay(); return; }
+    if (document.querySelector('.maceng-overlay')) return;
+    const found = discoverButton();
+    const input = (found && found.input) || findInput();
+    if (!found && !input) return;
+    const btn = found && found.el ? found.el : null;
+    const start = (btn && btn.parentElement) || (input && input.parentElement);
+    if (!start) return;
+    nativeBtn = btn;
+    nativeLayer = found ? found.layer : null;
+    const zone = findZone(start) || start;
+    if (getComputedStyle(zone).position === 'static') zone.style.position = 'relative';
+    zone.classList.add('maceng-zone');
+
+    let bgUrl = '';
+    try { bgUrl = chrome.runtime.getURL('bg.mp4'); } catch (_) {}
+    const ov = document.createElement('div');
+    ov.className = 'maceng-overlay';
+    ov.innerHTML = `
+      ${bgUrl ? `<video class="maceng-bgvideo" src="${bgUrl}" autoplay muted loop playsinline webkit-playsinline preload="auto"></video><div class="maceng-bgdim"></div>` : ''}
+      <div class="maceng-card" data-state="ready" data-btn="pick">
+        <div class="maceng-head"><b>MACENG</b><span class="maceng-state"></span></div>
+        <div class="maceng-chips">
+          <i data-k="avc">H.264/AVC</i><i data-k="hevc">H.265/HEVC</i><i data-k="mp4">MP4</i><i data-k="mov">MOV</i>
+        </div>
+        <div class="maceng-prompt" data-i="prompt"></div>
+        <button type="button" class="maceng-btn"></button>
+        <div class="maceng-file"></div>
+        <div class="maceng-grid">
+          <div><span data-i="res"></span><b data-f="res">—</b></div>
+          <div><span data-i="fps"></span><b data-f="fps">—</b></div>
+          <div><span data-i="size"></span><b data-f="size">—</b></div>
+          <div><span data-i="bitrate"></span><b data-f="bitrate">—</b></div>
+          <div class="wide"><span data-i="codec"></span><b data-f="codec">—</b></div>
+        </div>
+        <button type="button" class="maceng-analysis-btn" aria-expanded="false" data-i="analysis"></button>
+        <div class="maceng-analysis" hidden>
+          <div class="maceng-an-sec">
+            <span class="maceng-an-h" data-i="atoms"></span>
+            <div class="maceng-an-atoms"></div>
+            <div class="maceng-an-moov"></div>
+          </div>
+          <div class="maceng-an-sec">
+            <span class="maceng-an-h" data-i="metadata"></span>
+            <div class="maceng-an-tags"></div>
+          </div>
+          <div class="maceng-an-sec">
+            <span class="maceng-an-h" data-i="warnings"></span>
+            <div class="maceng-an-warnings"></div>
+          </div>
+        </div>
+        <div class="maceng-prog"><div class="maceng-track"><i></i></div><span class="maceng-pct">0%</span></div>
+      </div>`;
+    const bg = ov.querySelector('.maceng-bgvideo');
+    if (bg) {
+      bg.addEventListener('error', () => { bg.remove(); const d = ov.querySelector('.maceng-bgdim'); if (d) d.remove(); });
+      bg.addEventListener('loadeddata', () => { const p = bg.play(); if (p && p.catch) p.catch(() => {}); });
+    }
+    const cardEl = ov.querySelector('.maceng-card');
+    const abtn = ov.querySelector('.maceng-analysis-btn');
+    if (abtn && cardEl) abtn.addEventListener('click', (e) => {
+      if (e && e.preventDefault) e.preventDefault();
+      if (e && e.stopPropagation) e.stopPropagation();
+      setAnalysisOpen(cardEl, abtn.getAttribute('aria-expanded') !== 'true');
+    });
+    // our click must not also reach TikTok's own zone handlers (would open/handle twice)
+    ov.addEventListener('click', (e) => {
+      const t = e.target;
+      const inAnalysis = t && t.closest && (t.closest('.maceng-analysis-btn') || t.closest('.maceng-analysis'));
+      e.stopPropagation();
+      e.preventDefault();
+      if (!inAnalysis && !busy) openPicker();
+    });
+    ov.addEventListener('dragenter', () => zone.classList.add('maceng-drag'));
+    ov.addEventListener('dragover', (e) => e.preventDefault());
+    ov.addEventListener('dragleave', (e) => { if (!ov.contains(e.relatedTarget)) zone.classList.remove('maceng-drag'); });
+    ov.addEventListener('drop', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      zone.classList.remove('maceng-drag');
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) processFile(f, findInput());
+    });
+    zone.appendChild(ov);
+    applyLang();
+  }
+
+  let timer = null;
+  function schedule() { clearTimeout(timer); timer = setTimeout(() => { try { decorate(); } catch (_) {} }, 200); }
+  new MutationObserver(schedule).observe(document, { childList: true, subtree: true });
+  schedule();
+})();
