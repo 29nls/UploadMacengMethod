@@ -21,4 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Third-party components bundled with this project are licensed separately;
-see NOTICE.
+see NOTICE. In particular, the MIT License above does NOT apply to the
+vendored FFmpeg.wasm files under assets/vendor/ffmpeg/ or their copies under
+GENERAL/vendor/ffmpeg/ and iOS/vendor/ffmpeg/, which are distributed under
+GPL-2.0-or-later (see NOTICE and assets/vendor/ffmpeg/COPYING.GPL-2.0).

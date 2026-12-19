@@ -13,25 +13,35 @@ Bundled third-party components
 - Files:
     assets/vendor/ffmpeg/ffmpeg-core.js
     assets/vendor/ffmpeg/ffmpeg-core.wasm
-  (hardlinked into GENERAL/vendor/ffmpeg/ and iOS/vendor/ffmpeg/)
+    assets/vendor/ffmpeg/COPYING.GPL-2.0  (full license text)
+    assets/vendor/ffmpeg/README.txt
+  (all copied or hardlinked into GENERAL/vendor/ffmpeg/ and
+  iOS/vendor/ffmpeg/, so the shipped packages carry the same license text)
 - Origin: https://www.npmjs.com/package/@ffmpeg/core/v/0.12.10
   (dist/umd/ffmpeg-core.js and dist/umd/ffmpeg-core.wasm, redistributed unmodified)
-- Declared package license: GPL-2.0-or-later.
-  The bundled binary is an FFmpeg build configured with `--enable-gpl`
-  and `--enable-libx264` (plus libx265, libvpx, libmp3lame, libtheora,
+- Declared package license: GPL-2.0-or-later (npm package metadata).
+  The @ffmpeg/core JavaScript wrapper is MIT-licensed upstream, but the
+  bundled ffmpeg-core.wasm is an FFmpeg build configured with `--enable-gpl`,
+  `--enable-libx264`, `--enable-libx265` (plus libvpx, libmp3lame, libtheora,
   libvorbis, libopus, zlib, libwebp, libfreetype, libfribidi, libass,
-  libzimg), so the distributed core is governed by the GNU GPL, not MIT.
+  libzimg); x264/x265 are GPLv2+ and the combined binary is governed by the
+  GNU GPL (GPL-2.0-or-later), not MIT.
+- Full license text is bundled at assets/vendor/ffmpeg/COPYING.GPL-2.0 and
+  copied to GENERAL/vendor/ffmpeg/COPYING.GPL-2.0 and
+  iOS/vendor/ffmpeg/COPYING.GPL-2.0.
 - Corresponding source:
     https://github.com/ffmpegwasm/ffmpeg.wasm
     https://github.com/FFmpeg/FFmpeg
     https://code.videolan.org/videolan/x264
     https://code.videolan.org/videolan/x265
-- GPL-2.0-or-later license text:
+- GPL-2.0-or-later license text (online copy):
     https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
 - Upstream license information:
     https://ffmpeg.org/legal.html
 - The core is loaded locally from chrome-extension:// URLs by
   src/ffmpeg-worker.js; it is not fetched from any CDN at runtime.
+- The MIT LICENSE at the repository root does not cover
+  assets/vendor/ffmpeg/, GENERAL/vendor/ffmpeg/, or iOS/vendor/ffmpeg/.
 
 Bundled media samples
 ---------------------

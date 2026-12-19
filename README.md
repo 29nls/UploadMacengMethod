@@ -90,4 +90,4 @@ node tools/test-reencode.mjs
 
 ## Lisensi
 
-Kode proyek ini dilisensikan di bawah **MIT License** ([`LICENSE`](LICENSE)). Komponen pihak ketiga yang dibundel (FFmpeg.wasm `@ffmpeg/core` 0.12.10) dilisensikan secara terpisah di bawah **GPL-2.0-or-later** — lihat [`NOTICE`](NOTICE).
+Kode proyek ini dilisensikan di bawah **MIT License** ([`LICENSE`](LICENSE)); pengecualiannya adalah subtree `assets/vendor/ffmpeg/` serta salinannya di `GENERAL/vendor/ffmpeg/` dan `iOS/vendor/ffmpeg/`. FFmpeg.wasm `@ffmpeg/core` 0.12.10 di dalamnya dilisensikan di bawah **GPL-2.0-or-later** — lihat [`NOTICE`](NOTICE) dan teks lisensi lengkap [`assets/vendor/ffmpeg/COPYING.GPL-2.0`](assets/vendor/ffmpeg/COPYING.GPL-2.0).
