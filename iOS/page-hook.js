@@ -1,5 +1,5 @@
 /**
- * UploadMacengMethod — TikTok page hook.
+ * UploadMacengMethod: TikTok page hook.
  *
  * Runs in the page's MAIN world at document_start (all frames) on tiktok.com.
  * Opt-in and disabled by default (storage key `macengSign`, default false): while
@@ -11,8 +11,8 @@
  * Once enabled, it wraps window.fetch and XMLHttpRequest to sign publish captions
  * and posts MACENG_PAGE_HOOK messages; when disabled again it restores the
  * original fetch and XHR methods. No account lookup or search request is ever
- * made (v1.9.0 removed the old search endpoints; mentions use the static handle
- * and user_id '0'). Behaviour is specified in
+ * made; mentions use the static handle
+ * and user_id '0'. Behaviour is specified in
  * docs/page-hook.md. This is the readable source that ships; the pre-replacement
  * obfuscated build is preserved as a test fixture at tools/fixtures/page-hook.obfuscated.js
  * (sha256 prefix 509f3514, 15,127 bytes), never shipped. tools/test-page-hook.mjs
@@ -29,11 +29,11 @@
   if (window['__MACENG_PAGE_HOOK__']) return;
   window['__MACENG_PAGE_HOOK__'] = true;
 
-  // --- constants -----------------------------------------------------------
+
 
   const accounts = [{ handle: 'maceng.3gp', uid: '0' }];
   const SIGNATURE_PREFIX = '✦ UploadMacengMethod ';
-  // `false` here (was `![]` in the obfuscated original) and never assigned again;
+  // `false` here and never assigned again;
   // every block it guards is dead code, kept below so the reviewer sees it.
   const STRIP_DRAFT_FIELDS = false;
 
@@ -47,13 +47,13 @@
   let originalOpen = null;
   let originalSend = null;
 
-  // --- account helpers -----------------------------------------------------
+
 
   const mentionAlias = (account) => '@' + String(account?.handle || '')['replace'](/^@/, '');
   const signatureText = () =>
     SIGNATURE_PREFIX + accounts['map'](mentionAlias)['join'](' ');
 
-  // --- caption helpers -----------------------------------------------------
+
 
   const stripTags = (value) => String(value || '')['replace'](/<\/?[hm][^>]*>/g, '');
   const escapeHtml = (value) =>
@@ -151,7 +151,7 @@
     return normalized ? normalized + '\n\n' + signature : signature;
   }
 
-  // --- request classification ---------------------------------------------
+
 
   function isPublishUrl(url) {
     if (typeof url !== 'string') return false;
@@ -263,7 +263,7 @@
     } catch (_) {}
   }
 
-  // --- fetch hook ----------------------------------------------------------
+
 
   function installFetchHook() {
     const currentFetch = window['fetch'];
@@ -311,7 +311,7 @@
     originalFetch = null;
   }
 
-  // --- XHR hook ------------------------------------------------------------
+
 
   function installXhrHook() {
     const proto = window['XMLHttpRequest']?.['prototype'];
@@ -352,7 +352,7 @@
     xhrProto = originalOpen = originalSend = null;
   }
 
-  // --- opt-in gating -------------------------------------------------------
+
 
   function activate() {
     if (installed) return;

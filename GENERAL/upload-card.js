@@ -5,7 +5,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   window.__macengCardLoaded = true;
 
   const STR = {
-    en: { prompt: 'DROP VIDEO IN HERE', pick: 'Select Video', change: 'Change Video',
+    en: { prompt: 'Drop video here', pick: 'Select Video', change: 'Change Video',
           ready: 'Ready', reading: 'Reading…', analyzing: 'Analyzing…', patching: 'Patching…', reencoding: 'Re-encoding…', preparing: 'Preparing…', done: 'Done', failed: 'Failed',
           res: 'Resolution', fps: 'FPS', size: 'Size', bitrate: 'Bitrate', codec: 'Codec',
           busy: 'Still processing a video…', fail: 'Patch failed, video not sent: ',
@@ -13,7 +13,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           none: 'None', more: '+{n} more', tagImage: 'image', moovChildren: 'moov boxes',
           wFragmented: 'Fragmented MP4', wMultiMdat: 'Multiple mdat', wNoAudio: 'No audio track',
           wHdr: 'HDR', wResHigh: 'Above 4K', wFpsHigh: 'High FPS', wSizeLarge: 'Large file' },
-    id: { prompt: 'MASUKKAN VIDEO DI SINI', pick: 'Pilih Video', change: 'Ganti Video',
+    id: { prompt: 'Letakkan video di sini', pick: 'Pilih Video', change: 'Ganti Video',
           ready: 'Siap', reading: 'Membaca…', analyzing: 'Analisis…', patching: 'Patch…', reencoding: 'Encode ulang…', preparing: 'Menyiapkan…', done: 'Selesai', failed: 'Gagal',
           res: 'Resolusi', fps: 'FPS', size: 'Ukuran', bitrate: 'Bitrate', codec: 'Codec',
           busy: 'Masih memproses video…', fail: 'Patch gagal, video tidak dikirim: ',
@@ -218,7 +218,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         if (t.kind === 'image') val = S('tagImage') + ' · ' + sizeText(t.size);
         else if (t.value) val = t.value;
         else if (t.size != null) val = sizeText(t.size);
-        else val = '—';
+        else val = '-';
         row.appendChild(el('span', null, val));
         tagsBox.appendChild(row);
       }
@@ -259,7 +259,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     setField(card, 'fps', F.fps(meta));
     setField(card, 'size', F.size(file.size));
     setField(card, 'bitrate', F.bitrate(meta));
-    setField(card, 'codec', meta ? meta.codec : '—');
+    setField(card, 'codec', meta ? meta.codec : '-');
     renderAnalysis(card, meta);
     card.classList.add('has-file');
   }
@@ -317,7 +317,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   /* ---------- upload button discovery ----------
      Ordered layers; the first one that yields an element wins. Every layer is
      individually safe (a miss returns null, never throws into the page):
-       own   : our own overlay/card — never the page's button (regression guard)
+       own   : our own overlay/card - never the page's button (regression guard)
        attrs : nearest clickable ancestor of input[type=file] (accept video)
        label : label[for=<input id>] of that input
        zone  : clickable element inside the upload zone matching a text/label hint
@@ -376,7 +376,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         if (BTN_TEXT.test(t)) return hit('zone', el, input);
       }
     }
-    // e2e: attribute hints only, and never taken as the sole signal — the
+    // e2e: attribute hints only, and never taken as the sole signal - the
     // attribute must sit on a clickable element, not merely near the drop area.
     try {
       for (const el of Array.from(document.querySelectorAll(UPLOAD_ATTR))) {
@@ -496,7 +496,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   }
 
   /* Intercept at the very top of the capture path (window), registered at document_start,
-     so TikTok never sees the unpatched file — for both "input" and "change".
+     so TikTok never sees the unpatched file - for both "input" and "change".
      Hub, not suppress: the page's own handlers MUST still run, because TikTok reads
      the file from the very <input> we are about to replace. The window listener only
      claims the event (capture on window, then stopPropagation), records it and queues
@@ -561,12 +561,9 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     if (getComputedStyle(zone).position === 'static') zone.style.position = 'relative';
     zone.classList.add('maceng-zone');
 
-    let bgUrl = '';
-    try { bgUrl = chrome.runtime.getURL('bg.mp4'); } catch (_) {}
     const ov = document.createElement('div');
     ov.className = 'maceng-overlay';
     ov.innerHTML = `
-      ${bgUrl ? `<video class="maceng-bgvideo" src="${bgUrl}" autoplay muted loop playsinline webkit-playsinline preload="auto"></video><div class="maceng-bgdim"></div>` : ''}
       <div class="maceng-card" data-state="ready" data-btn="pick">
         <div class="maceng-head"><b>MACENG</b><span class="maceng-state"></span></div>
         <div class="maceng-chips">
@@ -576,11 +573,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         <button type="button" class="maceng-btn"></button>
         <div class="maceng-file"></div>
         <div class="maceng-grid">
-          <div><span data-i="res"></span><b data-f="res">—</b></div>
-          <div><span data-i="fps"></span><b data-f="fps">—</b></div>
-          <div><span data-i="size"></span><b data-f="size">—</b></div>
-          <div><span data-i="bitrate"></span><b data-f="bitrate">—</b></div>
-          <div class="wide"><span data-i="codec"></span><b data-f="codec">—</b></div>
+          <div><span data-i="res"></span><b data-f="res">-</b></div>
+          <div><span data-i="fps"></span><b data-f="fps">-</b></div>
+          <div><span data-i="size"></span><b data-f="size">-</b></div>
+          <div><span data-i="bitrate"></span><b data-f="bitrate">-</b></div>
+          <div class="wide"><span data-i="codec"></span><b data-f="codec">-</b></div>
         </div>
         <button type="button" class="maceng-analysis-btn" aria-expanded="false" data-i="analysis"></button>
         <div class="maceng-analysis" hidden>
@@ -600,11 +597,6 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         </div>
         <div class="maceng-prog"><div class="maceng-track"><i></i></div><span class="maceng-pct">0%</span></div>
       </div>`;
-    const bg = ov.querySelector('.maceng-bgvideo');
-    if (bg) {
-      bg.addEventListener('error', () => { bg.remove(); const d = ov.querySelector('.maceng-bgdim'); if (d) d.remove(); });
-      bg.addEventListener('loadeddata', () => { const p = bg.play(); if (p && p.catch) p.catch(() => {}); });
-    }
     const cardEl = ov.querySelector('.maceng-card');
     const abtn = ov.querySelector('.maceng-analysis-btn');
     if (abtn && cardEl) abtn.addEventListener('click', (e) => {

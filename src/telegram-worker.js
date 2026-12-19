@@ -1,4 +1,4 @@
-// UploadMacengMethod — background service worker: opt-in Telegram upload notifications.
+// UploadMacengMethod: background service worker for opt-in Telegram upload notifications.
 // Runs directly as the service worker in GENERAL, and is imported by iOS/background.js.
 // Sends one short message to api.telegram.org only when `macengTgEnabled` is true and
 // a valid bot token + chat id are stored; video bytes are never sent.
@@ -31,7 +31,7 @@
     const p = payload && typeof payload === 'object' ? payload : {};
     const name = clean(p.name, 180) || 'video';
     const lines = [
-      '📤 UploadMacengMethod',
+      'UploadMacengMethod',
       'File: ' + name,
       'Ukuran: ' + fmtSize(p.size),
     ];
@@ -113,7 +113,7 @@
       if (!TOKEN_RE.test(cfg.token) || !CHAT_RE.test(cfg.chat)) {
         return { ok: false, error: 'not configured' };
       }
-      return sendTelegram(cfg.token, cfg.chat, '🔔 UploadMacengMethod test notification.');
+      return sendTelegram(cfg.token, cfg.chat, 'UploadMacengMethod test notification.');
     }
     if (message.type !== 'MACENG_TELEGRAM_UPLOAD') return { ok: false, error: 'unknown message' };
     const cfg = await getConfig();

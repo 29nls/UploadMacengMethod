@@ -1526,7 +1526,7 @@ console.log(widths.map((width) => '-'.repeat(width)).join('  '));
 for (const line of table) console.log(format(line));
 
 console.log(
-  `\n${rows.length - failures}/${rows.length} cases passed — ${
+  `\n${rows.length - failures}/${rows.length} cases passed: ${
     failures === 0 ? 'all cases passed' : `${failures} failed`
   }`
 );

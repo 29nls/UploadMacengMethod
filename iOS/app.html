@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>UPLOADMACENGMETHOD</title>
+<title>UploadMacengMethod</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="app-tab">
@@ -12,12 +12,12 @@
     <div class="brand">
       <div class="brand-mark"><span></span></div>
       <div>
-        <div class="brand-title">UPLOADMACENGMETHOD</div>
+        <div class="brand-title">UploadMacengMethod</div>
         <div class="brand-sub" id="subtitle"></div>
       </div>
     </div>
     <div class="topbar-controls">
-      <button id="settingsBtn" class="icon-btn" type="button">
+      <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings" title="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
       <div class="lang-switch" aria-label="Language">
@@ -31,8 +31,6 @@
   <section class="menu">
     <div class="section-label"><span id="menuLabel"></span><i></i></div>
     <button id="launchBtn" class="launch" type="button">
-      <video class="launch-bg keepalive" src="bglaunch.mp4" muted loop disablepictureinpicture disableremoteplayback playsinline webkit-playsinline preload="auto"></video>
-      <span class="launch-dim"></span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-14 9V3z"/></svg>
       <span id="launchText"></span>
     </button>
@@ -53,14 +51,14 @@
     <h2 class="cmp-title" id="cmpTitle"></h2>
     <p class="cmp-sub" id="cmpSub"></p>
     <div class="cmp-video" id="cmpBox">
-      <video id="cmpVideo" class="keepalive" src="compare.mp4" muted loop disablepictureinpicture disableremoteplayback playsinline webkit-playsinline preload="metadata"></video>
+      <video id="cmpVideo" class="keepalive" src="compare.mp4" width="640" height="360" controls disablepictureinpicture disableremoteplayback playsinline webkit-playsinline preload="metadata"></video>
       <div class="cmp-empty" id="cmpEmpty">compare.mp4</div>
-      <div class="cmp-ov before"><b id="cmpBeforeTag"></b><span id="cmpBeforeVal"></span></div>
-      <div class="cmp-ov after"><b id="cmpAfterTag"></b><span id="cmpAfterVal"></span></div>
+      <div class="cmp-ov before"><b id="cmpBeforeTag"></b></div>
+      <div class="cmp-ov after"><b id="cmpAfterTag"></b></div>
     </div>
     <div class="hint" id="hint"></div>
   </section>
-  <footer class="foot"><span>MACENG</span><i></i><span>v1.10.1</span><i></i><span>LOCAL VIDEO</span></footer>
+  <footer class="foot"><span>MACENG</span><i></i><span>v1.11.0</span><i></i><span>Local video</span></footer>
 </main>
 <script src="desktop-rule.js"></script>
 <script src="popup.js"></script>

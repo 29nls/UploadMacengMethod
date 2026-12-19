@@ -1,18 +1,18 @@
 # UploadMacengMethod
 
-Ekstensi browser (Manifest V3) untuk mencegah kompresi berlebih video TikTok di TikTok Studio. Patcher MP4 berjalan lokal di browser, plus fallback re-encode FFmpeg.wasm lokal, analisis atom/metadata, dan halaman Pengaturan.
+Ekstensi browser (Manifest V3) dengan patcher MP4 faststart lokal untuk TikTok Studio. Patcher berjalan di browser, ditambah fallback re-encode FFmpeg.wasm lokal, analisis atom/metadata, dan halaman Pengaturan.
 
 Tidak ada server dan tidak ada analitik. Pemrosesan video 100% lokal. Satu-satunya request keluar opsional adalah notifikasi Telegram (default **MATI**) ke `api.telegram.org` saat fitur itu diaktifkan.
 
 ## Fitur
 
-- **UploadMacengMethod FastStart** — memindahkan `moov` ke depan `mdat`, rescale timescale, menulis ulang `stco/co64`, membersihkan timestamp, dan menyetel hanya tag encoder `©too`/mdta `encoder` menjadi `UploadMacengMethod` (metadata artis/komentar lain dipertahankan).
-- **Re-encode fallback lokal** — FFmpeg.wasm (`@ffmpeg/core` 0.12.10) dibundel di `assets/vendor/ffmpeg/` untuk file yang ditolak FastStart (fragmented, multi-`mdat`, tabel sampel rusak). Batas 512 MB, dimensi ≤ 4096 px, timeout 15 menit; gagal = file tidak dikirim.
-- **Kartu upload di TikTok Studio** — overlay, progres, info video (resolusi/FPS/bitrate/codec), dan panel **Analysis** opsional (atom, metadata, peringatan).
-- **Signature & mention opsional** — caption `✦ UploadMacengMethod @maceng.3gp` + mention statis (`user_id: '0'`, tanpa lookup akun/request jaringan). Default **MATI**; aktifkan di Pengaturan.
-- **Mode desktop opsional** — DNR rule khusus `main_frame` + spoof UA desktop di browser HP. Default **MATI**; aktifkan di Pengaturan lalu reload TikTok Studio.
-- **Notifikasi upload Telegram opsional** — setelah video ter-patch diserahkan ke input upload TikTok Studio, service worker mengirim pesan singkat ke bot Telegram (hanya nama file, ukuran, resolusi, FPS, codec; file video tidak pernah dikirim). Default **MATI**; token bot dan chat ID disimpan lokal di `chrome.storage.local`.
-- **Pengaturan & About** — bilingual EN/ID, status izin, disclaimer non-afiliasi.
+- **UploadMacengMethod FastStart**: memindahkan `moov` ke depan `mdat`, rescale timescale, menulis ulang `stco/co64`, membersihkan timestamp, dan menyetel hanya tag encoder `©too`/mdta `encoder` menjadi `UploadMacengMethod` (metadata artis/komentar lain dipertahankan).
+- **Re-encode fallback lokal**: FFmpeg.wasm (`@ffmpeg/core` 0.12.10) dibundel di `assets/vendor/ffmpeg/` untuk file yang ditolak FastStart (fragmented, multi-`mdat`, tabel sampel rusak). Batas 512 MB, dimensi ≤ 4096 px, timeout 15 menit; gagal = file tidak dikirim.
+- **Kartu upload di TikTok Studio**: overlay, progres, info video (resolusi/FPS/bitrate/codec), dan panel **Analysis** opsional (atom, metadata, peringatan).
+- **Signature & mention opsional**: caption `✦ UploadMacengMethod @maceng.3gp` + mention statis (`user_id: '0'`, tanpa lookup akun/request jaringan). Default **MATI**; aktifkan di Pengaturan.
+- **Mode desktop opsional**: DNR rule khusus `main_frame` + spoof UA desktop di browser HP. Default **MATI**; aktifkan di Pengaturan lalu reload TikTok Studio.
+- **Notifikasi upload Telegram opsional**: setelah video ter-patch diserahkan ke input upload TikTok Studio, service worker mengirim pesan singkat ke bot Telegram (hanya nama file, ukuran, resolusi, FPS, codec; file video tidak pernah dikirim). Default **MATI**; token bot dan chat ID disimpan lokal di `chrome.storage.local`.
+- **Pengaturan & About**: bilingual EN/ID, status izin, disclaimer non-afiliasi.
 
 ## Pasang
 
@@ -47,12 +47,13 @@ Buka ikon gerigi di header popup (atau `chrome://extensions` → Details → Ext
 
 ```
 src/       sumber bersama
-assets/    video kartu + vendor/ffmpeg
+assets/    video perbandingan + vendor/ffmpeg
 variants/  overlay per varian (manifest, README, background iOS)
-GENERAL/   hasil build Chrome/Edge/Android — jangan edit manual
-iOS/       hasil build Orion iOS — jangan edit manual
-tools/     build.mjs + 7 suite test
+GENERAL/   hasil build Chrome/Edge/Android, jangan edit manual
+iOS/       hasil build Orion iOS, jangan edit manual
+tools/     build.mjs + 6 suite test
 docs/      docs/page-hook.md (spesifikasi page hook)
+DESIGN.md  arah desain dan token dari referensi Spotify
 ```
 
 - **MAIN world** (`document_start`, `tiktok.com`): `desktop-mode.js` (opt-in), `page-hook.js` (opt-in; membungkus `fetch`/XHR untuk menandatangani caption publish).
@@ -95,4 +96,4 @@ node tools/test-telegram.mjs
 
 ## Lisensi
 
-Kode proyek ini dilisensikan di bawah **MIT License** ([`LICENSE`](LICENSE)); pengecualiannya adalah subtree `assets/vendor/ffmpeg/` serta salinannya di `GENERAL/vendor/ffmpeg/` dan `iOS/vendor/ffmpeg/`. FFmpeg.wasm `@ffmpeg/core` 0.12.10 di dalamnya dilisensikan di bawah **GPL-2.0-or-later** — lihat [`NOTICE`](NOTICE) dan teks lisensi lengkap [`assets/vendor/ffmpeg/COPYING.GPL-2.0`](assets/vendor/ffmpeg/COPYING.GPL-2.0).
+Kode proyek ini dilisensikan di bawah **MIT License** ([`LICENSE`](LICENSE)); pengecualiannya adalah subtree `assets/vendor/ffmpeg/` serta salinannya di `GENERAL/vendor/ffmpeg/` dan `iOS/vendor/ffmpeg/`. FFmpeg.wasm `@ffmpeg/core` 0.12.10 di dalamnya dilisensikan di bawah **GPL-2.0-or-later**; lihat [`NOTICE`](NOTICE) dan teks lisensi lengkap [`assets/vendor/ffmpeg/COPYING.GPL-2.0`](assets/vendor/ffmpeg/COPYING.GPL-2.0).

@@ -1,4 +1,4 @@
-// UploadMacengMethod — isolated-world bridge for the opt-in desktop mode setting.
+// UploadMacengMethod: isolated-world bridge for the opt-in desktop mode setting.
 // Reads chrome.storage.local `macengDesktop` (default false) and publishes it to
 // the MAIN-world desktop-mode script through document.documentElement.dataset
 // .macengDesktop ('1'/'0') and window.postMessage({ source: 'MACENG_DESKTOP_SETTING',

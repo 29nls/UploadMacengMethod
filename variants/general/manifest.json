@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "UploadMacengMethod Local",
   "version": "{{VERSION}}",
-  "description": "UploadMacengMethod v1.10: prevent TikTok video compression. MP4 patcher built into TikTok Studio.",
+  "description": "UploadMacengMethod v1.11: local MP4 faststart patcher for TikTok Studio.",
   "minimum_chrome_version": "111",
   "action": {
     "default_title": "UploadMacengMethod",
@@ -56,7 +56,6 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "bg.mp4",
         "ffmpeg-worker.js",
         "vendor/ffmpeg/ffmpeg-core.js",
         "vendor/ffmpeg/ffmpeg-core.wasm",

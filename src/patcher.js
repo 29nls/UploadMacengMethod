@@ -1,35 +1,11 @@
-
-/* UploadMacengMethod FastStart — our own implementation. */
+/* UploadMacengMethod FastStart: reorders ftyp/moov/free/mdat, rescales the movie
+   timescale, shifts chunk offsets, updates only the encoder tag, and overwrites
+   the trailing audio samples with fixed filler. */
 'use strict';
-/*
- * UploadMacengMethod FastStart Patch — independent implementation.
- *
- * Technique (understood by diffing a real before/after file pair, not
- * copied from any third-party source):
- *  - Reorders the container to classic "fast start" layout: ftyp, moov,
- *    a small free spacer, then mdat — moov moves BEFORE the media data.
- *  - Rescales the whole movie's timescale (mvhd) to a plain round value
- *    (1000), proportionally rescaling every tkhd/elst entry that's
- *    expressed in that timescale.
- *  - Shifts every existing chunk offset (stco/co64) by a constant delta
- *    to account for the new moov position — no sample table is rewritten,
- *    no track is added or cloned, no sample is inserted anywhere.
- *  - Updates the encoder tag (udta/meta/ilst ©too or mdta encoder) to
- *    UploadMacengMethod without URL/handle; artist, comment and all other
- *    metadata are preserved untouched.
- *  - Audio keeps the same codec, channel count, sample count and sample
- *    table, but the last few audio samples are overwritten in place with
- *    a fixed filler pattern, so those tail bytes differ from the source.
- *    Still no codec/channel-layout requirements, unlike a padding-based
- *    approach.
- */
 const MacengFastStartEngine = (function () {
   const CONTAINERS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts', 'dinf', 'udta', 'ilst']);
   const TAG_TEXT = 'UploadMacengMethod';
-  // Fixed AAC filler byte template (a generic codec-level filler pattern,
-  // not creative content) used to overwrite the trailing audio samples —
-  // truncated to match each sample's original byte length, so sample
-  // count/sizes/chunk layout never change.
+  // Fixed AAC filler used to overwrite the trailing audio samples; truncated so sample sizes stay unchanged.
   const AUDIO_TAIL_FILLER = Uint8Array.from([
     0xa0, 0x98, 0x00, 0x40, 0x01, 0x28, 0x00, 0x64, 0x00, 0x00, 0x03, 0x50, 0x00, 0x00, 0x38, 0x00
   ]);
@@ -138,7 +114,7 @@ const MacengFastStartEngine = (function () {
   }
 
   // Zero the 32-byte "compressorname" field of the video sample entry
-  // (avc1/hvc1) — it commonly carries an encoder/device identification
+  // (avc1/hvc1); it commonly carries an encoder/device identification
   // string left over from the original export.
   function zeroCompressorName(outMoov) {
     for (const trak of tracks(outMoov)) {
@@ -232,7 +208,7 @@ const MacengFastStartEngine = (function () {
     return box('data', payload);
   }
 
-  // ---- encoder metadata update (pure byte surgery inside moov) ----
+  // Encoder metadata update (byte surgery inside moov).
   const ENCODER_ATOM = '\u00a9too';
 
   function rawBoxes(buf, start, end) {
@@ -491,8 +467,8 @@ const MacengFastStartEngine = (function () {
   // Overwrites the last `count` samples of the audio track inside `target`,
   // whose media data starts at `mediaStart` (sample offsets stay relative to
   // mdat content start) with the fixed AAC filler pattern, truncated to each
-  // sample's own byte length. Leaves every other byte — including all of the
-  // video track and every earlier audio sample — untouched.
+  // sample's own byte length. Leaves every other byte, including all of the
+  // video track and every earlier audio sample, untouched.
   function overwriteAudioTail(target, mediaStart, audioTrak, mdatContentStart, count) {
     const spans = getSampleSpans(audioTrak);
     const n = Math.min(count, spans.length);
@@ -639,7 +615,7 @@ const MacengFastStartEngine = (function () {
 
     // The reorder moves media data by exactly (new mdat start - old mdat start),
     // so every chunk offset must differ from its input value by that same
-    // amount — a corrupted stco/co64 entry breaks this.
+    // amount; a corrupted stco/co64 entry breaks this.
     function offsetsShiftedBy(traksA, traksB, shift) {
       let seen = 0;
       for (let i = 0; i < traksA.length; i++) {
@@ -766,7 +742,7 @@ window.MacengFastStart = MacengFastStartEngine;
   if (!E) return;
   // Brand checks go through Object.prototype.toString so they also hold for
   // buffers created in another realm. A Uint8Array input is returned as the
-  // same instance — copying here would double a 1 GB upload's memory.
+  // same instance; copying here would double a 1 GB upload's memory.
   const tagOf = (x) => Object.prototype.toString.call(x);
   const toU8 = (x) => {
     if (x instanceof Uint8Array || tagOf(x) === '[object Uint8Array]') return x;

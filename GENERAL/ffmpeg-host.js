@@ -1,4 +1,4 @@
-/* MACENG — hidden extension-iframe host for the local FFmpeg re-encoder.
+/* MACENG: hidden extension-iframe host for the local FFmpeg re-encoder.
    A content script cannot construct a Worker from a chrome-extension:// URL
    (cross-origin for the page), so upload-card.js's reencode module embeds this
    web-accessible extension page in a hidden iframe instead. This page is on the

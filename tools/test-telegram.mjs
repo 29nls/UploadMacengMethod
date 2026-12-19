@@ -1,4 +1,4 @@
-// UploadMacengMethod — tests for src/telegram-worker.js (zero dependencies).
+// UploadMacengMethod tests for src/telegram-worker.js (zero dependencies).
 // Loads the real service-worker source in a vm sandbox with a fake chrome runtime,
 // fake storage, and fake fetch; asserts the opt-in contract and Telegram API shape.
 import { readFileSync } from 'node:fs';

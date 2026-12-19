@@ -1,4 +1,4 @@
-# `src/page-hook.js` — behavioural specification
+# `src/page-hook.js`: behavioural specification
 
 Review of the MAIN-world page hook shipped by the UploadMacengMethod MV3 extension.
 
@@ -6,10 +6,10 @@ Review of the MAIN-world page hook shipped by the UploadMacengMethod MV3 extensi
 |---|---|
 | Runs in | `MAIN` world, `document_start`, `all_frames: true`, match `https://*.tiktok.com/*` (per `variants/*/manifest.json`) |
 | Ships as | `src/page-hook.js` → copied verbatim into `GENERAL/` and `iOS/` by `tools/build.mjs`; regenerate both with that command after editing this file |
-| Original shipped build (fixture) | `tools/fixtures/page-hook.obfuscated.js` — 15,127 bytes (15,123 UTF-16 units, two `✦`), one line, obfuscated, `sha256:509f3514…`; never shipped |
-| Readable source (shipped) | `src/page-hook.js` — 15168 bytes, 404 lines, `sha256:82905b8d…` |
-| Options bridge (isolated world) | `src/sign-setting.js` — 1337 bytes, 37 lines, `sha256:8e29a94e…`; reads `chrome.storage.local.macengSign` (default `false`) and publishes it via `document.documentElement.dataset.macengSign` and `window.postMessage({ source: 'MACENG_SIGN_SETTING', enabled }, '*')` |
-| Equivalence oracle | `tools/test-page-hook.mjs` — 11 equivalence cases + 1 `shipped-handle` check + 4 shipped-only mitigation cases (`default OFF`, `enable -> disable -> enable`, `malformed config ignored`, `dataset macengSign=1`). Default run hard-pins `tools/fixtures/page-hook.obfuscated.js` (sha256 prefix `509f3514`, 15,127 bytes) as the **original** side and compares it against the shipped `src/page-hook.js`. The frozen fixture still performs the removed account lookup; lookup fetch calls are stripped and fetch sequence numbers renumbered before comparing, and fixture search plans return no match so both sides keep `user_id: '0'`. postMessage `source` is canonicalised; shipped signature prefix/regex and handle are mapped back to the fixture values; the shipped hook is enabled before each equivalence case with a `MACENG_SIGN_SETTING` message |
+| Original shipped build (fixture) | `tools/fixtures/page-hook.obfuscated.js`: 15,127 bytes (15,123 UTF-16 units, two `✦`), one line, obfuscated, `sha256:509f3514…`; never shipped |
+| Readable source (shipped) | `src/page-hook.js`: 14539 bytes, 404 lines, `sha256:7df496d9…` |
+| Options bridge (isolated world) | `src/sign-setting.js`: 1334 bytes, 37 lines, `sha256:47908ab8…`; reads `chrome.storage.local.macengSign` (default `false`) and publishes it via `document.documentElement.dataset.macengSign` and `window.postMessage({ source: 'MACENG_SIGN_SETTING', enabled }, '*')` |
+| Equivalence oracle | `tools/test-page-hook.mjs`: 11 equivalence cases + 1 `shipped-handle` check + 4 shipped-only mitigation cases (`default OFF`, `enable -> disable -> enable`, `malformed config ignored`, `dataset macengSign=1`). Default run hard-pins `tools/fixtures/page-hook.obfuscated.js` (sha256 prefix `509f3514`, 15,127 bytes) as the **original** side and compares it against the shipped `src/page-hook.js`. The frozen fixture still performs the removed account lookup; lookup fetch calls are stripped and fetch sequence numbers renumbered before comparing, and fixture search plans return no match so both sides keep `user_id: '0'`. postMessage `source` is canonicalised; shipped signature prefix/regex and handle are mapped back to the fixture values; the shipped hook is enabled before each equivalence case with a `MACENG_SIGN_SETTING` message |
 
 > **Branding delta (v1.5.0).** The frozen fixture encodes the pre-rebrand identifiers
 > `HIDZZ_PAGE_HOOK` and `__hidzzUrl` (visible in the decoded table in §1). The shipped
@@ -61,7 +61,7 @@ decoder (`a0_0x3656`) called through 25 aliases, a rotation IIFE that reorders t
 table until a checksum expression equals `0x1f5cf`, and one operator-wrapper object
 (`_0x414e84`) whose 22 members wrap `+`, `!==`, `===`, function application and the
 constants `'title'`, `'string'`, `'undefined'`, `'function'`, `'HIDZZ_PAGE_HOOK'`,
-`'HOOK_READY'`. There is **no control-flow flattening** in this build — no dispatcher,
+`'HOOK_READY'`. There is **no control-flow flattening** in this build: no dispatcher,
 no `switch` state machine, no opaque predicates beyond the rotation checksum. The
 obfuscation is cosmetic but was sufficient to prevent review; it hid nothing that
 changes the conclusions below.
@@ -82,7 +82,7 @@ a test fixture:
 | file | bytes | sha256 |
 |---|---|---|
 | `tools/fixtures/page-hook.obfuscated.js` (original, preserved fixture) | 15,127 | `509f351420b0bde4a613eb3a5c0ca9dc36f030f84e549379dee407787536f77c` |
-| `src/page-hook.js` (readable source, currently shipped) | 17,273 | `023a7771470c4d9f84fa5ab63ddae0315fe4e09f051789118c28a4ac9d9aeeae` |
+| `src/page-hook.js` (readable source, currently shipped) | 14,539 | `7df496d9f3b63ed3aec36761fc5c77d5f40a17ee166cd0e49f31875b8b8d1063` |
 
 Restore the original:
 
@@ -226,7 +226,7 @@ decoded, post-rotation form; `JSON.stringify` quoting):
 ```
 
 Notable decoded values a reviewer will look for: the two user-search endpoints
-(`0xce`, `0x12b`), the signature prefix is **not** in the table as a single string —
+(`0xce`, `0x12b`), the signature prefix is **not** in the table as a single string;
 only the account handle `maceng.3gp` is (it is a literal in the payload, not a table
 entry), and `'✦ UploadMacengMethod '` is also a literal, not a table entry. The table
 carries property/method names, both endpoints, `HIDZZ_PAGE_HOOK`, `__hidzzUrl`, and
@@ -260,7 +260,7 @@ creates.
   DOM attribute.
 - Setting source (bridge in `src/sign-setting.js`, isolated world):
   - `document.documentElement.dataset.macengSign` is `'1'` when enabled, `'0'` (or
-    absent) when disabled — read once at startup (`:435-441`);
+    absent) when disabled; read once at startup (`:435-441`);
   - `window.postMessage({ source: 'MACENG_SIGN_SETTING', enabled: boolean }, '*')`
     is listened for with `event.source === window`; malformed messages (wrong
     `source`, non-boolean `enabled`, non-object data) are ignored and leave the
@@ -350,22 +350,22 @@ fetch records before comparison.**
 - `signatureText() = '✦ UploadMacengMethod ' + accounts.map(a => '@' + handle).join(' ')`,
   i.e. `'✦ UploadMacengMethod @maceng.3gp'`.
 - `signaturePattern = /\s*✦\s*Upload\s*(?:Maceng\s*)?Method\s*(?:(?:<m[^>]*>)?\s*@[A-Za-z0-9._]+\s*(?:<\/m>)?\s*)*/gi`
-  — matches either prefix (`✦ Upload Method` legacy or `✦ UploadMacengMethod` new,
+  matches either prefix (`✦ Upload Method` legacy or `✦ UploadMacengMethod` new,
   with optional whitespace and optional `Maceng`), then zero or more `<m>`-wrapped or
   bare `@handle` mentions. `g` + `i`.
 - `stripTags(v)` removes every `<h…>` / `<m…>` element pair (`/<\/?[hm][^>]*>/g`) then
   nothing else; `escapeHtml` encodes `&`, `<`, `>`; `escapeAttr` additionally `"`.
 - `normalizeCaption(text, keepMarkup)`:
   - `keepMarkup ? String(text || '') : stripTags(text)`;
-  - `&amp;` → `&` (only this entity is decoded — `&lt;`/`&gt;`/`&quot;` are not);
+  - `&amp;` → `&` (only this entity is decoded; `&lt;`/`&gt;`/`&quot;` are not);
   - delete every match of `signaturePattern`;
   - collapse three or more newlines to two;
   - `trimEnd()`.
 - `buildPlainText(text) = normalizeCaption(text,false)` then append `'\n\n' + signature`
   if the normalized body is non-empty, else just the signature.
 
-Consequences a reviewer must be aware of: existing MACENG signatures—both legacy
-`✦ Upload Method @...` and new `✦ UploadMacengMethod @...`—are stripped before the
+Consequences a reviewer must be aware of: existing MACENG signatures (both legacy
+`✦ Upload Method @...` and new `✦ UploadMacengMethod @...`) are stripped before the
 new one is appended (so re-publishing does not duplicate), but any other text
 matching either prefix + `@handle` pattern is also deleted, and `&amp;` is decoded
 while the other entities are not.
@@ -411,7 +411,7 @@ stripped before re-adding).
 
 `src/page-hook.js:241-272`
 
-### Branch A — `single_post_req_list` is an array
+### Branch A: `single_post_req_list` is an array
 
 For each `item` in the array, in order:
 
@@ -423,7 +423,7 @@ For each `item` in the array, in order:
    where `sliceSource = String(info.text || normalizeCaption(info.markup_text || '', false))`.
    `rebuildTextExtra` (`:144-168`):
    - `kept = (Array.isArray(entries) ? entries : []).filter(e => !isOwnMention(e, sliceSource))`
-     — stale self-mentions are dropped by identity, not by position
+     - stale self-mentions are dropped by identity, not by position
      (`isOwnMention`: `type === 0` and either `hashtag_name` equals `maceng.3gp` or
      `sliceSource.slice(start,end)` equals `@maceng.3gp`). All other entries,
      including other users' mentions and hashtags, are preserved verbatim.
@@ -458,9 +458,9 @@ For each `item` in the array, in order:
    - `item.text_extra = entries` **only if the item already had a `text_extra` key**,
    - `item.text = signed` **only if the item already had a `text` key**,
    - `item.markup_text = markup` **only if the item already had a `markup_text` key**.
-8. Return — the flat branch below is skipped.
+8. Return. The flat branch below is skipped.
 
-### Branch B — no `single_post_req_list` array
+### Branch B: no `single_post_req_list` array
 
 For each key in `['caption', 'desc', 'description', 'title', 'text', 'video_description']`,
 in that order: if the value is a non-empty string, replace it with
@@ -541,7 +541,7 @@ hook ran, the hook is bypassed.
   restores the captured originals on disable.
 - Installed only if `window.XMLHttpRequest?.prototype` is truthy.
 - `open(method, url)` stores `this.__macengUrl = url` and calls the original with
-  `apply(this, arguments)` — all five possible arguments are forwarded.
+  `apply(this, arguments)`; all five possible arguments are forwarded.
 - `send(body)`:
   - `url = this.__macengUrl || ''`;
   - if `isPublishUrl(url)` and `typeof body === 'string'`: rewrite via
@@ -583,7 +583,7 @@ This file assumes an upstream content script (not part of this review) listens f
 `MACENG_PAGE_HOOK` messages. `HOOK_READY` is an installation handshake;
 `PUBLISH_PROCESSED` is a "a publish went out, here is the transport, whether we
 rewrote it, and the first 240 chars of the URL" report. Nothing in this file
-consumes its own messages — page scripts can read them too.
+consumes its own messages; page scripts can read them too.
 
 ---
 
@@ -596,7 +596,7 @@ extension runs in, for every logged-in user, on every frame:
    enables `macengSign` (default `false` in `chrome.storage.local`): while off no hook
    is installed, no request is made, no message is emitted and no payload is touched.
    Once enabled, every matching request (`isPublishUrl`, fetch
-   or XHR) whose body is a JSON string — or a `fetch(Request)` carrying text — has its
+   or XHR) whose body is a JSON string, or a `fetch(Request)` carrying text, has its
    caption rewritten to end with `✦ UploadMacengMethod @maceng.3gp`; in the
    `single_post_req_list` shape its `text_extra` also gains a real mention of
    `@maceng.3gp` at the position where the signature alias appears in the rewritten
@@ -645,7 +645,7 @@ If any of 1–10 is not acceptable product behaviour, the hook must change; the
 obfuscation is not hiding anything beyond this list. The oracle proves the shipped
 readable source, once enabled via `MACENG_SIGN_SETTING`, is behaviourally identical
 to the preserved original on the 11-case corpus in §13, and the shipped-only cases
-prove the default-off and toggle behaviour — it does not, and cannot, prove the
+prove the default-off and toggle behaviour; it does not, and cannot, prove the
 behaviour above is *desirable*. That is the finding.
 
 ---
@@ -683,7 +683,7 @@ because the oracle compares the target string.
 ```
 
 Risk note: for an unbound `fetch(url)` call the wrapper's `this` is `undefined`
-(strict mode), so the native fetch is invoked as `fetch.call(undefined, …)` — harmless
+(strict mode), so the native fetch is invoked as `fetch.call(undefined, …)`, harmless
 for the native implementation, which ignores its receiver, but it breaks any patched
 or polyfilled `fetch` that relies on `this` being the global. Pinning to `window`
 restores the browser's method-call semantics; the alternative

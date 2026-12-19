@@ -1,4 +1,4 @@
-/* MACENG — local FFmpeg re-encode worker (bundled @ffmpeg/core, 100% offline).
+/* MACENG: local FFmpeg re-encode worker (bundled @ffmpeg/core, 100% offline).
    Loaded from the content script with chrome.runtime.getURL('ffmpeg-worker.js').
    One job per worker instance: the caller terminates it after the result/error. */
 'use strict';

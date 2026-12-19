@@ -3,7 +3,7 @@
 //
 // The module is a content script, so the only way to exercise the real code without
 // a browser is a minimal DOM shim: just enough Element/Document/Event/DataTransfer to
-// run the file. Every selector the production code uses must parse here — a shim that
+// run the file. Every selector the production code uses must parse here; a shim that
 // silently mismatched would fake a green run, so an unknown selector throws loudly.
 //
 // Usage: node tools/test-upload-card.mjs
@@ -164,7 +164,7 @@ class Node {
     const capture = opts === true || !!(opts && opts.capture);
     const box = this.listeners.get(type) || [];
     // {prepend: true} models a listener that was registered BEFORE the one this
-    // suite loaded — the position a page listener occupies relative to the card's
+    // suite loaded; the position a page listener occupies relative to the card's
     // document_start claim. Required to prove the claim; nothing else uses it.
     if (opts && opts.prepend) box.unshift({ fn, capture });
     else box.push({ fn, capture });
@@ -336,7 +336,7 @@ function dispatch(target, event) {
     return true;
   };
   // Capture runs window FIRST, then the document's own ancestors down to the
-  // target — the real DOM order. (Window is not part of the node chain here, so
+  // target and the real DOM order. (Window is not part of the node chain here, so
   // it must be invoked explicitly and first; the card listens on window at
   // document_start, which is precisely why that position wins.)
   if (!invoke(win, true)) return false;
@@ -655,7 +655,7 @@ async function run() {
   {
     // The page's own handler must still run for the delivered events: TikTok
     // reads the file off the very input we replace. The observer sits on BODY
-    // capture, i.e. downstream of the card's window claim — the position a
+    // capture, i.e. downstream of the card's window claim; the position a
     // page-level (non-document_start) listener occupies. It must see exactly the
     // delivered input+change and never the pick's own pair.
     load();
@@ -694,7 +694,7 @@ async function run() {
 
   // ---- 2b. re-delivery: what the card hands to the input -----------------
   {
-    // Observer on BODY capture — downstream of the card's window claim, so it
+    // Observer on BODY capture is downstream of the card's window claim, so it
     // records what survives the claim rather than what the picker fired.
     const seen = [];
     let active = true;
@@ -748,8 +748,8 @@ async function run() {
   }
   {
     // The claim proof. The card registers at window capture during
-    // document_start, so every listener a page installs afterwards — at window
-    // (later on the same node) or deeper (document/body/input, still capture) —
+    // document_start, so every listener a page installs afterwards, at window
+    // (later on the same node) or deeper (document/body/input, still capture),
     // is downstream of that claim. This observer is registered at window capture
     // AFTER load and additionally mirrored on document and body capture, i.e. at
     // the positions a real TikTok listener occupies. If claim() works the pick's

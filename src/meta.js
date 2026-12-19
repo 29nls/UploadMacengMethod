@@ -1,4 +1,4 @@
-/* MACENG — tiny MP4/MOV metadata + atom reader (resolution, fps, bitrate, codec, tags, atoms). Runs locally. */
+/* MACENG: tiny MP4/MOV metadata + atom reader (resolution, fps, bitrate, codec, tags, atoms). Runs locally. */
 (() => {
   'use strict';
   const AVC_PROFILES = { 66: 'Baseline', 77: 'Main', 88: 'Extended', 100: 'High', 110: 'High10', 122: 'High422', 244: 'High444' };
@@ -75,7 +75,7 @@
       const hdlr = find(mdia, 'hdlr');
       if (!hdlr || t4(hdlr.s + 8) !== 'vide') continue;
 
-      const out = { container, w: null, h: null, fps: 0, bitrate: 0, codecKey: '', codec: '—' };
+      const out = { container, w: null, h: null, fps: 0, bitrate: 0, codecKey: '', codec: '-' };
 
       const mdhd = find(mdia, 'mdhd');
       let ts = 0, dur = 0;
@@ -141,7 +141,7 @@
     throw new Error('track video tidak ditemukan');
   }
 
-  /* ---------- metadata tags (mdir ilst, mdta keys+ilst, direct QuickTime udta) ---------- */
+  /* Metadata tags: mdir ilst, mdta keys+ilst, direct QuickTime udta. */
 
   function readKeys(rd, bytes, keysBox) {
     const { dv } = rd;
@@ -326,12 +326,12 @@
 
   const fmt = {
     size: (n) => { const u = ['B','KB','MB','GB']; let i = 0, x = n; while (x >= 1024 && i < 3) { x /= 1024; i++; } return x.toFixed(i ? 1 : 0) + ' ' + u[i]; },
-    res: (m) => (m && m.w != null && m.h != null ? m.w + '×' + m.h : '—'),
-    fps: (m) => (m && m.fps ? String(Math.round(m.fps * 100) / 100) : '—'),
-    bitrate: (m) => !m || !m.bitrate ? '—' : m.bitrate >= 1e6 ? (m.bitrate / 1e6).toFixed(1) + ' Mbps' : Math.round(m.bitrate / 1e3) + ' kbps',
-    atom: (b) => (!b ? '—' : b.type + ' (' + fmt.size(b.size) + ')'),
+    res: (m) => (m && m.w != null && m.h != null ? m.w + '×' + m.h : '-'),
+    fps: (m) => (m && m.fps ? String(Math.round(m.fps * 100) / 100) : '-'),
+    bitrate: (m) => !m || !m.bitrate ? '-' : m.bitrate >= 1e6 ? (m.bitrate / 1e6).toFixed(1) + ' Mbps' : Math.round(m.bitrate / 1e3) + ' kbps',
+    atom: (b) => (!b ? '-' : b.type + ' (' + fmt.size(b.size) + ')'),
     tag: (t) => {
-      if (!t) return '—';
+      if (!t) return '-';
       if (t.kind === 'image') return t.key + ': ' + fmt.size(t.size || 0);
       return t.key + ': ' + (t.value || fmt.size(t.size || 0));
     }

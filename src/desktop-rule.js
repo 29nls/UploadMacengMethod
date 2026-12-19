@@ -1,6 +1,6 @@
 if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { globalThis.chrome = browser; } catch (e) {} }
 // MACENG - Desktop mode (network layer).
-// Dipakai oleh popup.js (V1.4: tanpa background script, supaya tidak error di Kiwi/Lemur/Quetta/Orion). Di PC (UA desktop) tidak melakukan apa-apa;
+// Dipakai oleh popup.js tanpa background script agar aman di Kiwi/Lemur/Quetta/Orion. Di PC (UA desktop) tidak melakukan apa-apa;
 // di browser HP (Kiwi, Quetta, Lemur, dll) header User-Agent ke tiktok.com diganti ke desktop
 // supaya server TikTok mengirim layout TikTok Studio versi desktop.
 (function (g) {

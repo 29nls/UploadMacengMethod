@@ -1,4 +1,4 @@
-// UploadMacengMethod — isolated-world bridge for the opt-in caption signature setting.
+// UploadMacengMethod: isolated-world bridge for the opt-in caption signature setting.
 // Reads chrome.storage.local `macengSign` (default false) and publishes it to the
 // MAIN-world page hook through document.documentElement.dataset.macengSign ('1'/'0')
 // and window.postMessage({ source: 'MACENG_SIGN_SETTING', enabled }, '*'). No other

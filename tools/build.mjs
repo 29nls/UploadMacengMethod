@@ -15,8 +15,8 @@ const VARIANTS = path.join(ROOT, 'variants');
 
 // Single source of truth for every value that differs between the two packages.
 const VARIANTS_CONFIG = {
-  general: { out: 'GENERAL', tokens: { VERSION: '1.10.1', FOOTER_VERSION: 'v1.10.1' } },
-  ios: { out: 'iOS', tokens: { VERSION: '1.10.1', FOOTER_VERSION: 'v1.10.1' } },
+  general: { out: 'GENERAL', tokens: { VERSION: '1.11.0', FOOTER_VERSION: 'v1.11.0' } },
+  ios: { out: 'iOS', tokens: { VERSION: '1.11.0', FOOTER_VERSION: 'v1.11.0' } },
 };
 
 const TOKEN_RE = /\{\{([A-Za-z0-9_]+)\}\}/g;
@@ -126,7 +126,7 @@ for (const [name, cfg] of Object.entries(VARIANTS_CONFIG)) {
 
 if (CHECK) {
   if (problems.length === 0) {
-    console.log(`check: ${counts.join(', ')} — up to date`);
+    console.log(`check: ${counts.join(', ')} - up to date`);
     process.exit(0);
   }
   for (const problem of problems.sort()) console.error(problem);
@@ -134,4 +134,4 @@ if (CHECK) {
   process.exit(1);
 }
 
-console.log(`build: ${counts.join(', ')} — ${written} written, ${removed} removed`);
+console.log(`build: ${counts.join(', ')}: ${written} written, ${removed} removed`);

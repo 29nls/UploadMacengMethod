@@ -9,7 +9,7 @@ variants/, README.md, BUILD.md) are licensed under the MIT License; see LICENSE.
 Bundled third-party components
 ------------------------------
 
-@ffmpeg/core 0.12.10 — FFmpeg WebAssembly build
+@ffmpeg/core 0.12.10: FFmpeg WebAssembly build
 - Files:
     assets/vendor/ffmpeg/ffmpeg-core.js
     assets/vendor/ffmpeg/ffmpeg-core.wasm
@@ -46,9 +46,8 @@ Bundled third-party components
 Bundled media samples
 ---------------------
 
-assets/bg.mp4, assets/bglaunch.mp4, and assets/compare.mp4 are project assets
-used as UI backgrounds and comparison/demo clips (and copied into the build
-outputs). They are not part of the FFmpeg npm package.
+assets/compare.mp4 is a project asset used as the comparison/demo clip (and
+copied into the build outputs). It is not part of the FFmpeg npm package.
 
 Historical fixture
 ------------------

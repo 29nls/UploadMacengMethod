@@ -1,4 +1,4 @@
-UPLOADMACENGMETHOD - Chrome/Edge Extension (minimal UI)
+UploadMacengMethod - Chrome/Edge extension (minimal UI)
 
 Install:
 1. Extract this ZIP.
@@ -74,7 +74,7 @@ v1.4.1 - Perbaikan audio
   stereo). Di mdhd hanya creation/modification timestamp yang di-nol-kan; timescale dan
   stsd audio tidak disentuh. Audio 44.1 kHz (atau 32 kHz) tetap di rate aslinya.
 - FIX suara jadi kecil: jumlah channel asli dipakai, termasuk frame mono untuk ekor
-  senyap — audio mono tetap mono (tidak dilabeli stereo yang menurunkan volume ~3 dB).
+  senyap; audio mono tetap mono (tidak dilabeli stereo yang menurunkan volume ~3 dB).
 - FIX lagu/sound tidak terdeteksi: sound asli tetap terdeteksi karena yang dipakai ASC
   asli, bukan ASC tetap 48 kHz stereo.
 - Priming / edit list audio sumber dipertahankan (sinkron A/V lebih akurat).
@@ -265,3 +265,17 @@ v1.10.1 - Perbaikan notifikasi Telegram saat delivery
   dengan metadata file.
 - Tambah kasus test 2-telegram-notify di tools/test-upload-card.mjs (sekarang 38 kasus).
 - Versi manifest dan footer: v1.10.1.
+
+
+=====================================================================
+v1.11.0 - UI Spotify-inspired, accessibility, dan copy fixes
+=====================================================================
+- Token desain gelap: #000/#121212/#1f1f1f, teks #fff/#b3b3b3, satu accent hijau
+  #1ed760; kartu upload memakai token yang sama (lihat DESIGN.md).
+- Target sentuh minimal 44px, fokus keyboard terlihat, state disabled, dukungan
+  prefers-reduced-motion, dan layout 320px tanpa overflow horizontal.
+- Hapus video latar autoplay di popup, app, dan kartu upload; video perbandingan
+  kini memakai controls dan atribut ukuran eksplisit.
+- Copy faktual tanpa em dash dan tanpa emoji di notifikasi Telegram; komentar kode
+  dibersihkan dari banner dan riwayat versi.
+- Versi manifest dan footer: v1.11.0.

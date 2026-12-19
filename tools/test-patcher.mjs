@@ -588,8 +588,8 @@ function corruptingSandbox(fault) {
   return sandbox.MacengMp4Patcher;
 }
 
-// Verifying a valid patch passes; tampering with the patched output — one byte
-// of the stco sample table, or of the ftyp box — makes it fail.
+// Verifying a valid patch passes; tampering with the patched output, one byte
+// of the stco sample table or of the ftyp box, makes it fail.
 
 // Same two-track shape, but the video track has no stsz: its samples cannot be
 // located, so verification must refuse deliberately instead of guessing. The

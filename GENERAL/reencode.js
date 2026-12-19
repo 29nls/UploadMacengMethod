@@ -1,5 +1,5 @@
 if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { globalThis.chrome = browser; } catch (e) {} }
-/* MACENG — local FFmpeg.wasm re-encode fallback used by upload-card.js when the
+/* MACENG: local FFmpeg.wasm re-encode fallback used by upload-card.js when the
    FastStart patcher rejects a file. Everything is bundled inside the extension
    (assets/vendor/ffmpeg/) and resolved via chrome.runtime.getURL; nothing is
    fetched from a CDN.

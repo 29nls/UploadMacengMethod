@@ -267,14 +267,14 @@ results.push(caseResult('non-visual-stsd-null', () => {
   const m = meta.parse(movie(stsdBox(audio)));
   eq(m.w, null, 'width is null for a non-visual entry');
   eq(m.h, null, 'height is null for a non-visual entry');
-  eq(meta.fmt.res(m), '—', 'formatted resolution is an em dash');
+  eq(meta.fmt.res(m), '-', 'formatted resolution placeholder is hyphen');
 }));
 
 results.push(caseResult('unusual-stsd-null', () => {
   const m = meta.parse(movie(stsdBox(visualEntry('zzzz', 0xdead, 0xbeef, []))));
   eq(m.w, null, 'width is null for an unknown entry type');
   eq(m.h, null, 'height is null for an unknown entry type');
-  eq(meta.fmt.res(m), '—', 'formatted resolution is an em dash');
+  eq(meta.fmt.res(m), '-', 'formatted resolution placeholder is hyphen');
 }));
 
 results.push(caseResult('truncated-stsd-null', () => {
@@ -282,14 +282,14 @@ results.push(caseResult('truncated-stsd-null', () => {
   const m = meta.parse(movie(stsdBox(box('avc1', new Uint8Array(10)))));
   eq(m.w, null, 'width is null for a truncated entry');
   eq(m.h, null, 'height is null for a truncated entry');
-  eq(meta.fmt.res(m), '—', 'formatted resolution is an em dash');
+  eq(meta.fmt.res(m), '-', 'formatted resolution placeholder is hyphen');
 }));
 
 results.push(caseResult('no-stsd-null', () => {
   const m = meta.parse(movieFromStbl(box('stbl', new Uint8Array(0))));
   eq(m.w, null, 'width is null without an stsd');
   eq(m.h, null, 'height is null without an stsd');
-  eq(meta.fmt.res(m), '—', 'formatted resolution is an em dash');
+  eq(meta.fmt.res(m), '-', 'formatted resolution placeholder is hyphen');
 }));
 
 results.push(caseResult('tags-mdir', () => {

@@ -1,4 +1,4 @@
-FFmpeg.wasm core (bundled locally, 100% offline — no CDN fetch at runtime)
+FFmpeg.wasm core (bundled locally, 100% offline; no CDN fetch at runtime)
 
 Package : @ffmpeg/core 0.12.10 (UMD build, single-thread; no SharedArrayBuffer needed)
 License : GPL-2.0-or-later (@ffmpeg/core 0.12.10 package; the bundled FFmpeg
