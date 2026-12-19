@@ -1,0 +1,47 @@
+UploadMacengMethod NOTICE
+=========================
+
+Copyright (c) 2026 29nls (MACENG)
+
+Project code, documentation, tests, and build scripts (src/, tools/, docs/,
+variants/, README.md, BUILD.md) are licensed under the MIT License; see LICENSE.
+
+Bundled third-party components
+------------------------------
+
+@ffmpeg/core 0.12.10 — FFmpeg WebAssembly build
+- Files:
+    assets/vendor/ffmpeg/ffmpeg-core.js
+    assets/vendor/ffmpeg/ffmpeg-core.wasm
+  (hardlinked into GENERAL/vendor/ffmpeg/ and iOS/vendor/ffmpeg/)
+- Origin: https://www.npmjs.com/package/@ffmpeg/core/v/0.12.10
+  (dist/umd/ffmpeg-core.js and dist/umd/ffmpeg-core.wasm, redistributed unmodified)
+- Declared package license: GPL-2.0-or-later.
+  The bundled binary is an FFmpeg build configured with `--enable-gpl`
+  and `--enable-libx264` (plus libx265, libvpx, libmp3lame, libtheora,
+  libvorbis, libopus, zlib, libwebp, libfreetype, libfribidi, libass,
+  libzimg), so the distributed core is governed by the GNU GPL, not MIT.
+- Corresponding source:
+    https://github.com/ffmpegwasm/ffmpeg.wasm
+    https://github.com/FFmpeg/FFmpeg
+    https://code.videolan.org/videolan/x264
+    https://code.videolan.org/videolan/x265
+- GPL-2.0-or-later license text:
+    https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+- Upstream license information:
+    https://ffmpeg.org/legal.html
+- The core is loaded locally from chrome-extension:// URLs by
+  src/ffmpeg-worker.js; it is not fetched from any CDN at runtime.
+
+Bundled media samples
+---------------------
+
+assets/bg.mp4, assets/bglaunch.mp4, and assets/compare.mp4 are project assets
+used as UI backgrounds and comparison/demo clips (and copied into the build
+outputs). They are not part of the FFmpeg npm package.
+
+Historical fixture
+------------------
+
+tools/fixtures/page-hook.obfuscated.js is a preserved test fixture used only by
+the oracle test suite; it is not shipped in GENERAL/ or iOS/.

@@ -87,3 +87,7 @@ node tools/test-reencode.mjs
 - Unggah hanya konten milik Anda atau yang Anda punya izin untuk mengunggahnya.
 - Gunakan dengan mematuhi [Terms of Service](https://www.tiktok.com/legal/page/row/terms-of-service/en) dan Community Guidelines TikTok. Penggunaan yang melanggar ketentuan TikTok sepenuhnya menjadi risiko pengguna.
 - Ekstensi ini mengubah metadata file dan (opsional) payload publish; pahami risikonya sebelum memakai.
+
+## Lisensi
+
+Kode proyek ini dilisensikan di bawah **MIT License** ([`LICENSE`](LICENSE)). Komponen pihak ketiga yang dibundel (FFmpeg.wasm `@ffmpeg/core` 0.12.10) dilisensikan secara terpisah di bawah **GPL-2.0-or-later** — lihat [`NOTICE`](NOTICE).
