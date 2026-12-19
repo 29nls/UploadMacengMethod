@@ -5,7 +5,7 @@ Install:
 2. Open chrome://extensions (or edge://extensions) and enable Developer mode.
 3. Click Load unpacked and select the extracted folder.
 
-Fitur saat ini (v1.10.0): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
+Fitur saat ini (v1.10.1): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
 fallback re-encode FFmpeg.wasm lokal, analisis atom/metadata di TikTok Studio, dan halaman Pengaturan.
 Ekstensi tidak mengubah payload publish TikTok dan tidak melakukan pencarian akun. Signature caption & mention
 @maceng.3gp opsional lewat tombol "Signature & mention caption" di Pengaturan (default MATI). Mode desktop
@@ -243,3 +243,15 @@ v1.10.0 - Notifikasi upload Telegram (opsional)
   notifikasi Telegram opt-in yang keluar ke api.telegram.org). Footer diubah menjadi LOCAL VIDEO.
 - Tambah tools/test-telegram.mjs (44 check) dan perbarui BUILD.md/README.
 - Versi manifest dan footer: v1.10.0.
+
+
+=====================================================================
+v1.10.1 - Perbaikan notifikasi Telegram saat delivery
+=====================================================================
+- FIX ReferenceError variabel meta (block scope) di upload-card.js yang membuat
+  notifikasi Telegram tidak pernah terkirim setelah video berhasil diserahkan
+  ke input upload TikTok Studio (error tertelan try/catch dan memunculkan toast).
+  Variabel meta kini di-hoist ke scope processFile; pesan Telegram terkirim
+  dengan metadata file.
+- Tambah kasus test 2-telegram-notify di tools/test-upload-card.mjs (sekarang 38 kasus).
+- Versi manifest dan footer: v1.10.1.

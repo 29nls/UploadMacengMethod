@@ -431,14 +431,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     paint(card, 0);
     setState(card, 'reading');
 
-    let out = null, note = '';
+    let out = null, note = '', meta = null;
     try {
       // Reject empty/oversized files before anything is read or allocated.
       if (!file.size) throw new Error(EMPTY_MSG);
       if (file.size > MAX_BYTES) throw new Error(MAX_SIZE_MSG);
       const bytes = await readAll(file, card);
       setState(card, 'analyzing');
-      let meta = null;
+      meta = null;
       try {
         const M = globalThis.MacengMeta;
         meta = M && M.analyze ? M.analyze(bytes) : M.parse(bytes);

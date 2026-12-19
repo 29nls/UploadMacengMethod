@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UploadMacengMethod Local",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "description": "UploadMacengMethod v1.10: prevent TikTok video compression. MP4 patcher built into TikTok Studio.",
   "minimum_chrome_version": "111",
   "action": {

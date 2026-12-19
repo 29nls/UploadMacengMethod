@@ -418,6 +418,7 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta } = {})
   doc = new Doc();
   win = new ElementNode('#window');
   const changedListeners = [];
+  const sentMessages = [];
   const sandbox = {
     window: win,
     document: doc,
@@ -428,7 +429,10 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta } = {})
         local: { get: (_d, cb) => setTimeout(() => cb({ macengLang: lang, macengPatcher: true }), 0) },
         onChanged: { addListener: (fn) => changedListeners.push(fn) },
       },
-      runtime: { getURL: (p) => 'chrome-extension://maceng/' + p },
+      runtime: {
+        getURL: (p) => 'chrome-extension://maceng/' + p,
+        sendMessage: (msg, cb) => { sentMessages.push(msg); if (cb) cb(); },
+      },
     },
     Event: FakeEvent,
     File: FakeFile,
@@ -486,7 +490,7 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta } = {})
   vm.createContext(sandbox);
   vm.runInContext(SRC_LOUD, sandbox, { filename: 'src/upload-card.js' });
   return {
-    doc, win, sandbox,
+    doc, win, sandbox, sentMessages,
     storageChanged: (changes) => { for (const fn of changedListeners) fn(changes, 'local'); },
   };
 }
@@ -625,6 +629,28 @@ async function run() {
       && seq[0] === 'input:home.mp4' && seq[1] === 'change:home.mp4'
       && names.length === 1 && names[0] === 'home.mp4',
       'page saw=' + JSON.stringify(seq) + ' final files=' + JSON.stringify(names));
+  }
+  {
+    // Telegram notification must be requested exactly once, only after a successful
+    // delivery, with metadata and no video bytes; this also catches the meta
+    // block-scope regression (ReferenceError was swallowed by the delivery try/catch).
+    const env = load();
+    const fx = uploadPage({ text: 'Select video' });
+    fx.input.pickHandler = () => pick(fx.input, 'notify.mp4');
+    await decorateWait();
+    overlay().click();
+    await settle(40);
+    const msgs = env.sentMessages.filter((m) => m && m.type === 'MACENG_TELEGRAM_UPLOAD');
+    const p = msgs[0] && msgs[0].payload;
+    const card = doc.querySelector('.maceng-card');
+    const toastEl = doc.querySelector('.maceng-toast');
+    record('2-telegram-notify', 'one Telegram message with file metadata after successful delivery',
+      msgs.length === 1 && !!p
+      && p.name === 'notify.mp4' && p.size > 0
+      && p.width === 1080 && p.height === 1920 && p.fps === 30 && p.codec === 'H.264'
+      && card && card.dataset.state === 'done'
+      && !toastEl,
+      'msgs=' + JSON.stringify(msgs) + ' state=' + (card && card.dataset.state) + ' toast=' + (toastEl ? toastEl.textContent : 'none'));
   }
   {
     // The page's own handler must still run for the delivered events: TikTok
