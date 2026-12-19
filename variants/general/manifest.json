@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "UploadMacengMethod Local",
   "version": "{{VERSION}}",
-  "description": "UploadMacengMethod v1.9: prevent TikTok video compression. MP4 patcher built into TikTok Studio.",
+  "description": "UploadMacengMethod v1.10: prevent TikTok video compression. MP4 patcher built into TikTok Studio.",
   "minimum_chrome_version": "111",
   "action": {
     "default_title": "UploadMacengMethod",
@@ -18,7 +18,8 @@
   ],
   "host_permissions": [
     "https://*.tiktok.com/*",
-    "https://tiktok.com/*"
+    "https://tiktok.com/*",
+    "https://api.telegram.org/*"
   ],
   "content_scripts": [
     {
@@ -67,6 +68,9 @@
       ]
     }
   ],
+  "background": {
+    "service_worker": "telegram-worker.js"
+  },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   }

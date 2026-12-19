@@ -62,6 +62,38 @@
     </div>
   </section>
 
+  <section class="options-section" aria-labelledby="tgLabel">
+    <div class="section-label"><span id="tgLabel"></span><i></i></div>
+    <div class="card">
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="tgTitle"></div>
+          <div class="option-desc" id="tgDesc"></div>
+        </div>
+        <button id="tgBtn" class="action action-toggle option-toggle" type="button" aria-pressed="false">
+          <span class="sw"><i></i></span>
+          <span id="tgToggleText"></span>
+        </button>
+      </div>
+      <div class="tg-form">
+        <label class="tg-field">
+          <span id="tgTokenLabel"></span>
+          <input id="tgToken" class="tg-input" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA…">
+        </label>
+        <label class="tg-field">
+          <span id="tgChatLabel"></span>
+          <input id="tgChat" class="tg-input" type="text" autocomplete="off" spellcheck="false" placeholder="-1001234567890 / @channel">
+        </label>
+        <div class="tg-actions">
+          <button id="tgSave" class="action" type="button"><span id="tgSaveText"></span></button>
+          <button id="tgTest" class="action" type="button"><span id="tgTestText"></span></button>
+        </div>
+        <p class="tg-help" id="tgHelp"></p>
+        <p class="tg-status" id="tgStatus" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
   <section class="options-section" aria-labelledby="aboutLabel">
     <div class="section-label"><span id="aboutLabel"></span><i></i></div>
     <div class="card">
@@ -69,7 +101,7 @@
         <div class="brand-mark"><span></span></div>
         <div>
           <div class="about-name">UploadMacengMethod</div>
-          <div class="about-meta"><span id="versionText">v1.9.0</span> · <span>MACENG</span></div>
+          <div class="about-meta"><span id="versionText">v1.10.0</span> · <span>MACENG</span></div>
         </div>
       </div>
       <p class="about-desc" id="aboutDesc"></p>
@@ -140,12 +172,18 @@
         </div>
         <span class="perm-code">tiktok.com</span>
       </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-desc" id="permTgDesc"></div>
+        </div>
+        <span class="perm-code">api.telegram.org</span>
+      </div>
     </div>
   </section>
 
   <p class="about-desc" id="disclaimer"></p>
   <p class="credits" id="credits"></p>
-  <footer class="foot"><span>MACENG</span><i></i><span>v1.9.0</span><i></i><span>100% LOCAL</span></footer>
+  <footer class="foot"><span>MACENG</span><i></i><span>v1.10.0</span><i></i><span>LOCAL VIDEO</span></footer>
 </main>
 <script src="desktop-rule.js"></script>
 <script src="options.js"></script>

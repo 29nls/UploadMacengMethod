@@ -116,6 +116,15 @@ body.options .app-shell{padding-top:32px}
 .link-btn:hover{background:var(--bg)}
 .perm-code{flex:0 0 auto;padding:2px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--muted);font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
 .credits{margin:16px 0 0;font-size:11px;line-height:1.5;color:var(--muted);text-align:center}
+.tg-form{display:flex;flex-direction:column;gap:10px;padding:12px 14px}
+.tg-field{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--muted)}
+.tg-input{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;outline:none}
+.tg-input:focus{border-color:var(--muted)}
+.tg-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.tg-help{margin:0;font-size:11px;line-height:1.45;color:var(--muted)}
+.tg-status{margin:0;min-height:15px;font-size:11.5px;line-height:1.4;color:var(--muted)}
+.tg-status.ok{color:#4BDF7F}
+.tg-status.err{color:#f87171}
 @media (max-width:340px){
   .option-row{flex-wrap:wrap}
   .option-row > :last-child{margin-left:auto}

@@ -1,4 +1,5 @@
 try { if (typeof importScripts === 'function') importScripts('desktop-rule.js'); } catch (e) {}
+try { if (typeof importScripts === 'function') importScripts('telegram-worker.js'); } catch (e) {}
 try {
   function syncDesktop() {
     try {

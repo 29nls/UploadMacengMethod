@@ -11,5 +11,6 @@ node tools/test-meta.mjs
 node tools/test-page-hook.mjs
 node tools/test-upload-card.mjs
 node tools/test-reencode.mjs
+node tools/test-telegram.mjs
 ```
 Note: the upload-card suite's page observer sits on the input target, so it observes both the pick and the delivered pair; suppression below the target (window-capture `stopPropagation`) is proven by the `2-deliver` / `3-throws` / `3-two-inputs` cases, which the `claim()`-no-op mutant flips.

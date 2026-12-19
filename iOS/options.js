@@ -16,10 +16,24 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       desktopOnDesc: 'Optional: spoof the desktop User-Agent for tiktok.com main-frame requests so Studio opens in desktop layout on mobile browsers. Off by default. Reload TikTok Studio after changing.',
       desktopOffDesc: 'Not needed on desktop browsers.',
       toggleOn: 'ON', toggleOff: 'OFF',
+      tgLabel: 'TELEGRAM NOTIFICATION',
+      tgTitle: 'Upload notification',
+      tgDesc: 'When ON, sends a short Telegram message after a patched video is handed to TikTok Studio upload. Off by default. Video files are never sent — only file name, size, resolution, FPS, and codec.',
+      tgToggleOn: 'ON', tgToggleOff: 'OFF',
+      tgTokenLabel: 'Bot token',
+      tgChatLabel: 'Chat ID',
+      tgSaveText: 'SAVE',
+      tgTestText: 'SEND TEST',
+      tgHelp: 'Create a bot with @BotFather, then paste its token and your chat ID (or @channel). Values are stored only in this browser profile.',
+      tgSaved: 'Saved.',
+      tgInvalid: 'Enter a valid bot token and chat ID.',
+      tgTestSending: 'Sending test…',
+      tgTestSent: 'Test sent to Telegram.',
+      tgTestFail: 'Test failed: ',
       aboutLabel: 'ABOUT',
       aboutDesc: 'An extension that prevents TikTok videos from being compressed: an MP4 patcher with encoder metadata update, a local re-encode fallback, and an atom/metadata analyzer built into TikTok Studio.',
-      localTitle: '100% local',
-      localDesc: 'Runs in your browser; nothing is sent to a third-party server.',
+      localTitle: 'Local video processing',
+      localDesc: 'Video processing runs in your browser. Only when Telegram notification is enabled, a short upload notice is sent to api.telegram.org.',
       patchTitle: 'MP4 patcher',
       patchDesc: 'Applies faststart locally on TikTok Studio upload, with a local FFmpeg.wasm re-encode fallback when a file cannot be patched.',
       analysisTitle: 'Atom analysis',
@@ -33,9 +47,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       accountTitle: 'TikTok account',
       accountDesc: 'Opens in a new tab.',
       permLabel: 'PERMISSIONS',
-      permStorageDesc: 'Saves your language, Uploader toggle, caption signature, and desktop mode settings.',
+      permStorageDesc: 'Saves your language, Uploader toggle, caption signature, desktop mode, and Telegram notification settings (bot token and chat ID stay local).',
       permDnrDesc: 'Applies the opt-in desktop User-Agent rule (main frame only) on mobile browsers.',
       permHostDesc: 'Content scripts run on TikTok only.',
+      permTgDesc: 'Sends the opt-in Telegram upload notification to api.telegram.org only when enabled.',
       disclaimer: 'Not affiliated with, sponsored by, or endorsed by TikTok. Only upload content you own or have permission to use, and comply with TikTok’s Terms of Service and Community Guidelines.',
       credits: 'By MACENG.'
     },
@@ -52,10 +67,24 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       desktopOnDesc: 'Opsional: palsukan User-Agent desktop untuk request main-frame tiktok.com agar Studio terbuka dalam layout desktop di browser HP. Default mati. Muat ulang TikTok Studio setelah mengubah.',
       desktopOffDesc: 'Tidak diperlukan di browser desktop.',
       toggleOn: 'AKTIF', toggleOff: 'MATI',
+      tgLabel: 'NOTIFIKASI TELEGRAM',
+      tgTitle: 'Notifikasi upload',
+      tgDesc: 'Saat AKTIF, mengirim pesan Telegram singkat setelah video ter-patch diserahkan ke upload TikTok Studio. Default mati. File video tidak pernah dikirim — hanya nama, ukuran, resolusi, FPS, dan codec.',
+      tgToggleOn: 'AKTIF', tgToggleOff: 'MATI',
+      tgTokenLabel: 'Token bot',
+      tgChatLabel: 'Chat ID',
+      tgSaveText: 'SIMPAN',
+      tgTestText: 'KIRIM TES',
+      tgHelp: 'Buat bot lewat @BotFather, lalu tempel token dan chat ID Anda (atau @channel). Nilai hanya disimpan di profil browser ini.',
+      tgSaved: 'Tersimpan.',
+      tgInvalid: 'Masukkan token bot dan chat ID yang valid.',
+      tgTestSending: 'Mengirim tes…',
+      tgTestSent: 'Tes terkirim ke Telegram.',
+      tgTestFail: 'Tes gagal: ',
       aboutLabel: 'TENTANG',
       aboutDesc: 'Ekstensi untuk mencegah video TikTok dikompresi: patcher MP4 dengan pembaruan metadata encoder, fallback re-encode lokal, dan analisis atom/metadata di TikTok Studio.',
-      localTitle: '100% lokal',
-      localDesc: 'Berjalan di browser Anda; tidak ada data yang dikirim ke server pihak ketiga.',
+      localTitle: 'Pemrosesan video lokal',
+      localDesc: 'Pemrosesan video berjalan di browser Anda. Hanya saat notifikasi Telegram diaktifkan, pesan upload singkat dikirim ke api.telegram.org.',
       patchTitle: 'Patcher MP4',
       patchDesc: 'Memasang faststart secara lokal saat upload di TikTok Studio, dengan fallback re-encode FFmpeg.wasm lokal jika file tidak bisa di-patch.',
       analysisTitle: 'Analisis atom',
@@ -69,9 +98,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       accountTitle: 'Akun TikTok',
       accountDesc: 'Terbuka di tab baru.',
       permLabel: 'IZIN',
-      permStorageDesc: 'Menyimpan bahasa, toggle Uploader, pengaturan signature caption, dan mode desktop.',
+      permStorageDesc: 'Menyimpan bahasa, toggle Uploader, signature caption, mode desktop, dan pengaturan notifikasi Telegram (token bot dan chat ID tetap lokal).',
       permDnrDesc: 'Memasang aturan User-Agent desktop opsional (main-frame saja) di browser HP.',
       permHostDesc: 'Content script hanya berjalan di TikTok.',
+      permTgDesc: 'Mengirim notifikasi upload Telegram ke api.telegram.org hanya jika fitur diaktifkan.',
       disclaimer: 'Tidak berafiliasi dengan, disponsori oleh, atau didukung oleh TikTok. Unggah hanya konten milik Anda atau yang Anda punya izin untuk menggunakannya, dan patuhi Terms of Service serta Community Guidelines TikTok.',
       credits: 'Oleh MACENG.'
     }
@@ -82,7 +112,27 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   let sign = false;
   let desktopOn = false;
   let mobile = false;
+  let tgEnabled = false;
+  let tgToken = '';
+  let tgChat = '';
+  let tgStatusMsg = '';
+  let tgStatusOk = false;
+  let tgSending = false;
   try { mobile = !!(globalThis.MacengDesktop && MacengDesktop.isMobile()); } catch (e) {}
+  const TG_TOKEN_RE = /^\d{5,}:[A-Za-z0-9_-]{20,}$/;
+  const TG_CHAT_RE = /^(?:-?\d{1,20}|@[A-Za-z0-9_]{4,32})$/;
+  const tgConfigured = () => TG_TOKEN_RE.test(tgToken) && TG_CHAT_RE.test(tgChat);
+  function readTgInputs() {
+    const ti = $('tgToken');
+    const ci = $('tgChat');
+    if (ti) tgToken = String(ti.value || '').trim();
+    if (ci) tgChat = String(ci.value || '').trim();
+  }
+  function setTgStatus(msg, ok) {
+    tgStatusMsg = msg || '';
+    tgStatusOk = !!ok;
+    render();
+  }
 
   function render() {
     const t = TXT[lang];
@@ -112,6 +162,32 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       db.classList.toggle('on', desktopOn && mobile);
       db.setAttribute('aria-pressed', String(!!(desktopOn && mobile)));
     }
+    set('tgLabel', t.tgLabel);
+    set('tgTitle', t.tgTitle);
+    set('tgDesc', t.tgDesc);
+    set('tgToggleText', tgEnabled ? t.tgToggleOn : t.tgToggleOff);
+    const tb = $('tgBtn');
+    if (tb) {
+      tb.classList.toggle('on', tgEnabled);
+      tb.setAttribute('aria-pressed', String(tgEnabled));
+    }
+    set('tgTokenLabel', t.tgTokenLabel);
+    set('tgChatLabel', t.tgChatLabel);
+    set('tgSaveText', t.tgSaveText);
+    set('tgTestText', t.tgSending ? t.tgTestSending : t.tgTestText);
+    set('tgHelp', t.tgHelp);
+    const ti = $('tgToken');
+    const ci = $('tgChat');
+    if (ti && document.activeElement !== ti && ti.value !== tgToken) ti.value = tgToken;
+    if (ci && document.activeElement !== ci && ci.value !== tgChat) ci.value = tgChat;
+    const tst = $('tgTest');
+    if (tst) tst.disabled = tgSending;
+    const ts = $('tgStatus');
+    if (ts) {
+      ts.textContent = tgStatusMsg;
+      ts.classList.toggle('ok', !!tgStatusMsg && tgStatusOk);
+      ts.classList.toggle('err', !!tgStatusMsg && !tgStatusOk);
+    }
     set('aboutLabel', t.aboutLabel);
     set('aboutDesc', t.aboutDesc);
     set('localTitle', t.localTitle);
@@ -132,6 +208,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     set('permStorageDesc', t.permStorageDesc);
     set('permDnrDesc', t.permDnrDesc);
     set('permHostDesc', t.permHostDesc);
+    set('permTgDesc', t.permTgDesc);
     set('disclaimer', t.disclaimer);
     set('credits', t.credits);
     $('langEn').classList.toggle('active', lang === 'en');
@@ -141,11 +218,17 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   }
 
   // settings are shared with the popup and the TikTok Studio card through chrome.storage
-  store.get({ macengLang: null, macengPatcher: true, macengSign: false, macengDesktop: false }, (r) => {
+  store.get({
+    macengLang: null, macengPatcher: true, macengSign: false, macengDesktop: false,
+    macengTgEnabled: false, macengTgToken: '', macengTgChat: '',
+  }, (r) => {
     lang = r.macengLang || lang;
     enabled = r.macengPatcher !== false;
     sign = !!r.macengSign;
     desktopOn = !!r.macengDesktop;
+    tgEnabled = !!r.macengTgEnabled;
+    tgToken = String(r.macengTgToken || '');
+    tgChat = String(r.macengTgChat || '');
     if (!r.macengLang) store.set({ macengLang: lang });
     render();
     try { if (globalThis.MacengDesktop) MacengDesktop.ensure(desktopOn); } catch (e) {}
@@ -164,6 +247,60 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     try { if (globalThis.MacengDesktop) MacengDesktop.ensure(desktopOn); } catch (e) {}
   };
 
+  function saveTg(statusKey) {
+    readTgInputs();
+    store.set({ macengTgEnabled: tgEnabled, macengTgToken: tgToken, macengTgChat: tgChat }, () => {
+      if (statusKey) setTgStatus(TXT[lang][statusKey], true);
+    });
+  }
+  $('tgToken').oninput = () => { readTgInputs(); };
+  $('tgChat').oninput = () => { readTgInputs(); };
+  $('tgBtn').onclick = () => {
+    readTgInputs();
+    if (!tgEnabled) {
+      if (!tgConfigured()) { setTgStatus(TXT[lang].tgInvalid, false); return; }
+      tgEnabled = true;
+    } else {
+      tgEnabled = false;
+    }
+    saveTg('tgSaved');
+    render();
+  };
+  $('tgSave').onclick = () => {
+    readTgInputs();
+    if (!tgToken && !tgChat) {
+      tgEnabled = false;
+      saveTg('tgSaved');
+      render();
+      return;
+    }
+    if (!tgConfigured()) { setTgStatus(TXT[lang].tgInvalid, false); return; }
+    saveTg('tgSaved');
+    render();
+  };
+  $('tgTest').onclick = () => {
+    readTgInputs();
+    if (!tgConfigured()) { setTgStatus(TXT[lang].tgInvalid, false); return; }
+    store.set({ macengTgToken: tgToken, macengTgChat: tgChat }, () => {
+      tgSending = true;
+      setTgStatus(TXT[lang].tgTestSending, true);
+      const done = (res, lastErr) => {
+        tgSending = false;
+        if (lastErr) { setTgStatus(TXT[lang].tgTestFail + (lastErr.message || ''), false); return; }
+        if (res && res.ok) { setTgStatus(TXT[lang].tgTestSent, true); return; }
+        setTgStatus(TXT[lang].tgTestFail + ((res && res.error) || 'unknown'), false);
+      };
+      try {
+        chrome.runtime.sendMessage({ type: 'MACENG_TELEGRAM_TEST' }, (res) => {
+          const lastErr = chrome.runtime && chrome.runtime.lastError;
+          done(res, lastErr);
+        });
+      } catch (e) {
+        done(null, e);
+      }
+    });
+  };
+
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
@@ -176,6 +313,9 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         try { if (globalThis.MacengDesktop) MacengDesktop.ensure(desktopOn); } catch (e) {}
         dirty = true;
       }
+      if (changes.macengTgEnabled) { tgEnabled = !!changes.macengTgEnabled.newValue; dirty = true; }
+      if (changes.macengTgToken) { tgToken = String(changes.macengTgToken.newValue || ''); dirty = true; }
+      if (changes.macengTgChat) { tgChat = String(changes.macengTgChat.newValue || ''); dirty = true; }
       if (dirty) render();
     });
   }

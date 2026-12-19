@@ -5,11 +5,13 @@ Install:
 2. Open chrome://extensions (or edge://extensions) and enable Developer mode.
 3. Click Load unpacked and select the extracted folder.
 
-Fitur saat ini (v1.9.0): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
+Fitur saat ini (v1.10.0): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
 fallback re-encode FFmpeg.wasm lokal, analisis atom/metadata di TikTok Studio, dan halaman Pengaturan.
 Ekstensi tidak mengubah payload publish TikTok dan tidak melakukan pencarian akun. Signature caption & mention
 @maceng.3gp opsional lewat tombol "Signature & mention caption" di Pengaturan (default MATI). Mode desktop
-opsional di browser HP lewat tombol "Mode desktop" (default MATI). Riwayat perubahan ada di bawah.
+opsional di browser HP lewat tombol "Mode desktop" (default MATI). Notifikasi upload Telegram opsional lewat
+bagian "Notifikasi Telegram" di Pengaturan (default MATI; token bot + chat ID disimpan lokal; hanya metadata
+file yang dikirim ke api.telegram.org, bukan video). Pemrosesan video tetap 100% lokal. Riwayat perubahan ada di bawah.
 
 Tanggung jawab pengguna & afiliasi:
 - Ekstensi ini tidak berafiliasi dengan, tidak disponsori, dan tidak didukung oleh TikTok.
@@ -221,3 +223,23 @@ v1.9.0 - Mitigasi ToS lanjutan: tanpa lookup akun, metadata minimal, desktop ops
 - Tambah catatan tanggung jawab pengguna dan ketidakafiliasian dengan TikTok di README
   dan halaman Pengaturan.
 - Versi manifest dan footer: v1.9.0.
+
+
+=====================================================================
+v1.10.0 - Notifikasi upload Telegram (opsional)
+=====================================================================
+- Tambah notifikasi upload Telegram opsional di halaman Pengaturan (bagian
+  "Notifikasi Telegram": toggle, token bot, chat ID, Simpan, Kirim Tes; bilingual EN/ID).
+  Default MATI (macengTgEnabled=false); token (macengTgToken) dan chat ID (macengTgChat)
+  disimpan lokal di chrome.storage.local.
+- Service worker baru telegram-worker.js (GENERAL sebagai service_worker; iOS diimpor oleh
+  background.js) mengirim POST ke api.telegram.org/bot<token>/sendMessage hanya setelah
+  video ter-patch berhasil diserahkan ke input upload TikTok Studio. Isi pesan hanya nama
+  file, ukuran, resolusi, FPS, dan codec; byte video tidak pernah dikirim. Validasi format
+  token/chat, validasi pengirim (hanya tiktok.com atau halaman ekstensi), timeout 12 detik,
+  dan tanpa log token.
+- Tambah host permission https://api.telegram.org/* di kedua manifest; halaman Pengaturan
+  mencantumkan izin baru dan teks privasi diperbarui (pemrosesan video tetap lokal; hanya
+  notifikasi Telegram opt-in yang keluar ke api.telegram.org). Footer diubah menjadi LOCAL VIDEO.
+- Tambah tools/test-telegram.mjs (44 check) dan perbarui BUILD.md/README.
+- Versi manifest dan footer: v1.10.0.

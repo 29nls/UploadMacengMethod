@@ -294,6 +294,26 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     } finally { picked.delete(input); if (!had) delivering.delete(input); }
   }
 
+  // Opt-in Telegram upload notification. Only metadata is sent to the extension
+  // service worker; video bytes never leave the browser. The worker skips the
+  // send when the feature is off or token/chat id are missing.
+  function notifyUpload(file, meta) {
+    try {
+      if (typeof chrome === 'undefined' || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
+      chrome.runtime.sendMessage({
+        type: 'MACENG_TELEGRAM_UPLOAD',
+        payload: {
+          name: String((file && file.name) || '').slice(0, 200),
+          size: Number(file && file.size) || 0,
+          width: meta && Number.isFinite(meta.w) ? meta.w : 0,
+          height: meta && Number.isFinite(meta.h) ? meta.h : 0,
+          fps: meta && Number.isFinite(meta.fps) ? meta.fps : 0,
+          codec: meta && meta.codec ? String(meta.codec).slice(0, 40) : '',
+        },
+      }, () => { try { void chrome.runtime.lastError; } catch (_) {} });
+    } catch (_) {}
+  }
+
   /* ---------- upload button discovery ----------
      Ordered layers; the first one that yields an element wins. Every layer is
      individually safe (a miss returns null, never throws into the page):
@@ -448,7 +468,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     const target = (pickedInput && pickedInput.isConnected) ? pickedInput : (findInput() || pickedInput);
     if (!note) {
       try {
-        if (target) { deliver(target, out); paint(card, STAGE.delivered); }
+        if (target) { deliver(target, out); paint(card, STAGE.delivered); notifyUpload(file, meta); }
         else toast('Input TikTok tidak ditemukan');
       } catch (err) { toast(String(err && err.message || err)); }
     } else {

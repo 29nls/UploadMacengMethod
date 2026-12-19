@@ -2,7 +2,7 @@
 
 Ekstensi browser (Manifest V3) untuk mencegah kompresi berlebih video TikTok di TikTok Studio. Patcher MP4 berjalan lokal di browser, plus fallback re-encode FFmpeg.wasm lokal, analisis atom/metadata, dan halaman Pengaturan.
 
-Tidak ada server, tidak ada analitik, tidak ada request ke host pihak ketiga.
+Tidak ada server dan tidak ada analitik. Pemrosesan video 100% lokal. Satu-satunya request keluar opsional adalah notifikasi Telegram (default **MATI**) ke `api.telegram.org` saat fitur itu diaktifkan.
 
 ## Fitur
 
@@ -11,6 +11,7 @@ Tidak ada server, tidak ada analitik, tidak ada request ke host pihak ketiga.
 - **Kartu upload di TikTok Studio** — overlay, progres, info video (resolusi/FPS/bitrate/codec), dan panel **Analysis** opsional (atom, metadata, peringatan).
 - **Signature & mention opsional** — caption `✦ UploadMacengMethod @maceng.3gp` + mention statis (`user_id: '0'`, tanpa lookup akun/request jaringan). Default **MATI**; aktifkan di Pengaturan.
 - **Mode desktop opsional** — DNR rule khusus `main_frame` + spoof UA desktop di browser HP. Default **MATI**; aktifkan di Pengaturan lalu reload TikTok Studio.
+- **Notifikasi upload Telegram opsional** — setelah video ter-patch diserahkan ke input upload TikTok Studio, service worker mengirim pesan singkat ke bot Telegram (hanya nama file, ukuran, resolusi, FPS, codec; file video tidak pernah dikirim). Default **MATI**; token bot dan chat ID disimpan lokal di `chrome.storage.local`.
 - **Pengaturan & About** — bilingual EN/ID, status izin, disclaimer non-afiliasi.
 
 ## Pasang
@@ -39,6 +40,7 @@ Buka ikon gerigi di header popup (atau `chrome://extensions` → Details → Ext
 | Uploader | `macengPatcher` | ON | Mengaktifkan kartu/patcher di TikTok Studio |
 | Signature & mention caption | `macengSign` | OFF | Menambahkan caption `✦ UploadMacengMethod @maceng.3gp` saat publish |
 | Mode desktop | `macengDesktop` | OFF | Spoof UA + viewport desktop di browser HP (perlu reload) |
+| Notifikasi upload Telegram | `macengTgEnabled`, `macengTgToken`, `macengTgChat` | OFF / kosong | Kirim pesan singkat ke `api.telegram.org` saat video siap diunggah di TikTok Studio; ada tombol **Kirim Tes** |
 | Bahasa | `macengLang` | `navigator.language` | EN / ID |
 
 ## Cara kerja
@@ -49,12 +51,13 @@ assets/    video kartu + vendor/ffmpeg
 variants/  overlay per varian (manifest, README, background iOS)
 GENERAL/   hasil build Chrome/Edge/Android — jangan edit manual
 iOS/       hasil build Orion iOS — jangan edit manual
-tools/     build.mjs + 6 suite test
+tools/     build.mjs + 7 suite test
 docs/      docs/page-hook.md (spesifikasi page hook)
 ```
 
 - **MAIN world** (`document_start`, `tiktok.com`): `desktop-mode.js` (opt-in), `page-hook.js` (opt-in; membungkus `fetch`/XHR untuk menandatangani caption publish).
 - **ISOLATED world**: `sign-setting.js`, `desktop-setting.js` (jembatan storage → MAIN), `meta.js` (parser ISO-BMFF), `patcher.js` (FastStart + verifikasi byte-level), `reencode.js` + iframe `ffmpeg-host`/`ffmpeg-worker.js`, `upload-card.js`.
+- **Service worker**: `telegram-worker.js` (GENERAL) / `background.js` + `telegram-worker.js` (iOS); satu-satunya fungsi jaringan adalah mengirim notifikasi Telegram opt-in.
 - **Halaman ekstensi**: `popup.html`, `options.html`, `app.html`, `desktop-rule.js`.
 
 Detail perilaku hook (termasuk batasan dan delta terhadap fixture asli) ada di [`docs/page-hook.md`](docs/page-hook.md).
@@ -72,12 +75,14 @@ node tools/test-meta.mjs
 node tools/test-page-hook.mjs
 node tools/test-upload-card.mjs
 node tools/test-reencode.mjs
+node tools/test-telegram.mjs
 ```
 
 ## Keamanan & batasan
 
 - Semua pemrosesan video lokal. Content script hanya berjalan di `tiktok.com`.
-- Signature/mention dan mode desktop default mati; tidak ada pencarian akun atau endpoint internal TikTok yang dipanggil.
+- Signature/mention, mode desktop, dan notifikasi Telegram default mati; tidak ada pencarian akun atau endpoint internal TikTok yang dipanggil.
+- Notifikasi Telegram hanya aktif jika diaktifkan pengguna dengan token bot + chat ID valid; `host_permissions` `api.telegram.org` hanya dipakai oleh service worker untuk `sendMessage`, dan video tidak pernah dikirim.
 - Fallback re-encode memakai WebAssembly lokal dan CSP `'wasm-unsafe-eval'`; tidak ada script remote/CDN.
 - Verifikasi E2E diuji pada Chromium lokal dengan origin `www.tiktok.com` di-spoof, bukan sesi TikTok Studio asli yang login. Varian Orion/iOS belum diuji runtime.
 
