@@ -24,3 +24,8 @@ HTML and `vendor/ffmpeg` are excluded; BLA injects an inline script into HTML th
 The seed and settings live in `bla.config.json`; `.bla-hardened/` is scratch output and is ignored.
 Run `node tools/build.mjs` again to return to readable build output (and re-run `node tools/harden.mjs` after every rebuild).
 BLA raises reverse-engineering cost; it is not encryption at rest.
+
+# Deploy download site
+`upload.maceng.my.id` serves a static download page plus the two extension ZIPs from a static-assets Worker (`wrangler.site.jsonc`).
+Run `node tools/build-site.mjs` to build `dist-site/` from `site/`, `GENERAL/`, and `iOS/`, then `npx wrangler deploy -c wrangler.site.jsonc`.
+`dist-site/` is generated and ignored by git. The site is a download page; the extension itself still runs locally after install.

@@ -21,6 +21,8 @@ Tidak ada server dan tidak ada analitik. Pemrosesan video 100% lokal. Satu-satun
 
 ## Pasang
 
+Unduhan rilis tersedia di https://upload.maceng.my.id (halaman statis yang sama dengan isi folder `GENERAL/` dan `iOS/`).
+
 ### Chrome / Edge (PC)
 
 1. Buka `chrome://extensions` atau `edge://extensions`, aktifkan **Developer mode**.

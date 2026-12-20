@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>UploadMacengMethod — unduhan ekstensi</title>
+  <meta name="description" content="Unduh ekstensi UploadMacengMethod untuk Chrome, Edge, Android, dan Orion iOS.">
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #121212;
+      --surface-2: #1f1f1f;
+      --border: #333333;
+      --fg: #ffffff;
+      --muted: #b3b3b3;
+      --accent: #1ed760;
+      --on-accent: #000000;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.55;
+      font-size: 16px;
+    }
+    a { color: var(--accent); }
+    a:focus-visible, button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+    .wrap {
+      width: min(920px, 100% - 32px);
+      margin: 0 auto;
+      padding: 28px 0 56px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 72px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--on-accent);
+      flex: none;
+    }
+    .brand-mark svg { width: 22px; height: 22px; display: block; }
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      margin-left: 18px;
+      font-size: 14px;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+    }
+    nav a:hover { color: var(--fg); }
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(32px, 6vw, 56px);
+      line-height: 1.05;
+      letter-spacing: -0.035em;
+      max-width: 16ch;
+    }
+    .lede {
+      margin: 0 0 40px;
+      max-width: 62ch;
+      color: var(--muted);
+      font-size: clamp(16px, 2.2vw, 19px);
+    }
+    .note {
+      margin: 0 0 36px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--muted);
+      max-width: 72ch;
+      font-size: 14.5px;
+    }
+    .note strong { color: var(--fg); font-weight: 600; }
+    h2 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+      font-weight: 600;
+      margin: 48px 0 14px;
+    }
+    .downloads {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card h3 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
+    .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+    .card .file {
+      color: var(--muted);
+      font-size: 12.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+    .btn {
+      margin-top: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 15px;
+    }
+    .btn:hover { filter: brightness(0.94); }
+    ol, ul { padding-left: 20px; color: var(--muted); max-width: 70ch; }
+    li { margin: 8px 0; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13.5px;
+      color: var(--fg);
+      background: var(--surface-2);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    footer {
+      margin-top: 64px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13.5px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    footer a { margin-right: 16px; }
+    @media (max-width: 480px) {
+      .wrap { padding-top: 18px; }
+      header { margin-bottom: 48px; }
+      nav a { margin-left: 12px; }
+      .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 18V6l8 7 8-7v12"/>
+          </svg>
+        </div>
+        <span>UploadMacengMethod</span>
+      </div>
+      <nav aria-label="Tautan">
+        <a href="https://github.com/29nls/UploadMacengMethod">GitHub</a>
+        <a href="https://github.com/29nls/UploadMacengMethod/releases">Rilis</a>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Patcher video lokal untuk TikTok Studio.</h1>
+      <p class="lede">Ekstensi browser Manifest V3 untuk faststart MP4, re-encode lokal, dan konversi HDR. Pemrosesan berjalan di perangkat Anda.</p>
+
+      <p class="note"><strong>Ini ekstensi browser, bukan aplikasi web.</strong> Unduh ZIP, ekstrak, lalu muat foldernya sebagai unpacked extension. Halaman ini hanya tempat unduhan.</p>
+
+      <h2>Unduhan versi {{VERSION}}</h2>
+      <section class="downloads" aria-label="Berkas unduhan">
+        <article class="card">
+          <h3>Chrome, Edge, Android</h3>
+          <p>Varian <strong>GENERAL</strong> untuk Chrome/Edge desktop dan browser Chromium Android yang mendukung load unpacked.</p>
+          <span class="file">{{GENERAL_ZIP}} · {{GENERAL_SIZE}}</span>
+          <a class="btn" href="downloads/{{GENERAL_ZIP}}" download>Unduh {{GENERAL_ZIP}}</a>
+        </article>
+        <article class="card">
+          <h3>Orion iOS</h3>
+          <p>Varian <strong>iOS</strong> dengan background service worker untuk sinkronisasi aturan desktop.</p>
+          <span class="file">{{IOS_ZIP}} · {{IOS_SIZE}}</span>
+          <a class="btn" href="downloads/{{IOS_ZIP}}" download>Unduh {{IOS_ZIP}}</a>
+        </article>
+      </section>
+
+      <h2>Cara pasang</h2>
+      <ol>
+        <li>Unduh dan ekstrak ZIP.</li>
+        <li>Chrome/Edge: buka <code>chrome://extensions</code> atau <code>edge://extensions</code>, aktifkan Developer mode, klik <strong>Load unpacked</strong>, lalu pilih folder <code>UploadMacengMethod-GENERAL</code>.</li>
+        <li>Android: gunakan menu eksperimental <strong>Load unpacked</strong> di browser Chromium Anda dan pilih folder yang sama.</li>
+        <li>iOS Orion: impor folder <code>UploadMacengMethod-iOS</code> melalui fitur install ekstensi Orion.</li>
+      </ol>
+
+      <h2>Tentang</h2>
+      <ul>
+        <li>Semua pemrosesan video berjalan lokal di browser. Tidak ada server, analitik, atau unggahan file.</li>
+        <li>Notifikasi Telegram opsional dan default mati. Jika diaktifkan, hanya metadata singkat yang dikirim ke <code>api.telegram.org</code>.</li>
+        <li>Kode sumber dan dokumentasi ada di <a href="https://github.com/29nls/UploadMacengMethod">github.com/29nls/UploadMacengMethod</a>.</li>
+      </ul>
+    </main>
+
+    <footer>
+      <span>UploadMacengMethod v{{VERSION}}</span>
+      <span>
+        <a href="LICENSE">Lisensi MIT</a>
+        <a href="NOTICE">NOTICE</a>
+        <a href="https://github.com/29nls/UploadMacengMethod">Repo</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>

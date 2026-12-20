@@ -1,0 +1,12 @@
+{
+  "name": "upload-maceng",
+  "compatibility_date": "2026-12-03",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "upload.maceng.my.id", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./dist-site",
+    "not_found_handling": "404-page"
+  }
+}
