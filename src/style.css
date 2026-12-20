@@ -14,8 +14,8 @@ body.app-tab .app-shell{padding-top:8vh}
 
 .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;row-gap:10px;margin-bottom:16px}
 .brand{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 200px}
-.brand-mark{width:32px;height:32px;flex:0 0 32px;border-radius:9px;background:var(--accent);display:grid;place-items:center}
-.brand-mark span{width:12px;height:12px;border:2px solid var(--bg);border-radius:3px;transform:rotate(45deg)}
+.brand-mark{width:32px;height:32px;flex:0 0 32px;border-radius:9px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center}
+.brand-mark svg{width:20px;height:20px;display:block}
 .brand-title{font-size:15px;font-weight:800;letter-spacing:0;line-height:1.2;overflow-wrap:anywhere}
 .brand-sub{margin-top:2px;font-size:12px;line-height:1.4;color:var(--muted)}
 .topbar-controls{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-left:auto}
@@ -112,7 +112,7 @@ body.options .app-shell{padding-top:32px}
   .topbar{gap:8px;margin-bottom:12px}
   .brand{gap:8px;flex:1 1 100%}
   .brand-mark{width:26px;height:26px;flex-basis:26px;border-radius:8px}
-  .brand-mark span{width:10px;height:10px;border-width:1.5px}
+  .brand-mark svg{width:16px;height:16px}
   .brand-title{font-size:12px}
   .brand-sub{font-size:11px;line-height:1.35}
   .topbar-controls{gap:6px}

@@ -4,7 +4,7 @@
 
 Reading this as: compact browser-extension upload utility for mobile TikTok Studio users, in a Spotify-inspired dark surface language, dial ENERGY 1 / RHYTHM 1 / MOTION 1.
 
-The Spotify Web Player page was measured live (computed styles in the browser) as a reference, not copied. Its useful cues are the near-black canvas, two neutral surface levels, one green accent, bold sentence-case type, and large touch targets. The product keeps its own identity: the diamond brand mark, the upload progress chips, the analysis panel, and the upload card as the single focal point.
+The Spotify Web Player page was measured live (computed styles in the browser) as a reference, not copied. Its useful cues are the near-black canvas, two neutral surface levels, one green accent, bold sentence-case type, and large touch targets. The product keeps its own identity: the faststart M monogram, the upload progress chips, the analysis panel, and the upload card as the single focal point.
 
 ## Dials
 
@@ -43,6 +43,7 @@ Danger and warning colors are semantic status labels, not decorative brand color
 - Elevation: flat surfaces with a 1px edge. Only the temporary toast uses a shadow, because it floats above the page.
 - Motion: 150ms color and opacity transitions only. No glow, no gradient, no looping video. `prefers-reduced-motion` disables transitions.
 - Iconography: two functional icons inherited from the existing UI, settings gear and external link. The play glyph marks the launch action.
+- Brand mark: a bold black M monogram on the green tile, drawn as one rounded stroke. The two peaks point forward (faststart/upload) and the single glyph stays legible at 26px; it replaces the former diamond outline.
 
 ## Layout and decisions
 
