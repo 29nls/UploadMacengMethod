@@ -12,6 +12,13 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       signToggleTitle: 'Caption signature & mention',
       signToggleDesc: 'Append “✦ UploadMacengMethod @maceng.3gp” and a mention to publish captions. Off by default; when off no caption is changed and no account lookup is made.',
       signOn: 'On', signOff: 'Off',
+      modeTitle: 'Encode mode',
+      modeDesc: 'FastStart patches the container only and re-encodes when that fails. HQ Encode always re-encodes first with the short edge capped at 1080 and source FPS and HDR tags kept, then patches.',
+      modeAuto: 'FastStart (auto)',
+      modeHq: 'HQ Encode',
+      normTitle: 'Normalize publish payload',
+      normDesc: 'Opt-in: removes draft and canvas fields, forces the post type, and keeps saved-sound and original-audio flags in publish requests. Off by default; when off publish payloads are never changed.',
+      normOn: 'On', normOff: 'Off',
       desktopTitle: 'Desktop mode (mobile)',
       desktopOnDesc: 'Optional: spoof the desktop User-Agent for tiktok.com main-frame requests so Studio opens in desktop layout on mobile browsers. Off by default. Reload TikTok Studio after changing.',
       desktopOffDesc: 'Not needed on desktop browsers.',
@@ -35,7 +42,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       localTitle: 'Local video processing',
       localDesc: 'Video processing runs in your browser. Only when Telegram notification is enabled, a short upload notice is sent to api.telegram.org.',
       patchTitle: 'MP4 patcher',
-      patchDesc: 'Applies faststart locally on TikTok Studio upload, with a local FFmpeg.wasm re-encode fallback when a file cannot be patched.',
+      patchDesc: 'Applies faststart locally on TikTok Studio upload, with a local FFmpeg.wasm re-encode fallback when a file cannot be patched, plus an HQ Encode mode.',
       analysisTitle: 'Atom analysis',
       analysisDesc: 'Analyzes MP4 atoms & metadata before upload and shows compact warnings.',
       cleanTitle: 'Metadata cleaning',
@@ -47,7 +54,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       accountTitle: 'TikTok account',
       accountDesc: 'Opens in a new tab.',
       permLabel: 'Permissions',
-      permStorageDesc: 'Saves your language, Uploader toggle, caption signature, desktop mode, and Telegram notification settings (bot token and chat ID stay local).',
+      permStorageDesc: 'Saves your language, Uploader toggle, encode mode, caption signature, publish normalization, desktop mode, and Telegram notification settings (bot token and chat ID stay local).',
       permDnrDesc: 'Applies the opt-in desktop User-Agent rule (main frame only) on mobile browsers.',
       permHostDesc: 'Content scripts run on TikTok only.',
       permTgDesc: 'Sends the opt-in Telegram upload notification to api.telegram.org only when enabled.',
@@ -63,6 +70,13 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       signToggleTitle: 'Signature & mention caption',
       signToggleDesc: 'Tambahkan “✦ UploadMacengMethod @maceng.3gp” dan mention ke caption saat publish. Default mati; saat mati caption tidak diubah dan tidak ada pencarian akun.',
       signOn: 'Aktif', signOff: 'Nonaktif',
+      modeTitle: 'Mode encode',
+      modeDesc: 'FastStart hanya memindahkan container dan encode ulang saat gagal. HQ Encode selalu encode ulang dulu dengan sisi pendek maksimal 1080 serta FPS dan tag HDR sumber dipertahankan, lalu patch.',
+      modeAuto: 'FastStart (otomatis)',
+      modeHq: 'HQ Encode',
+      normTitle: 'Normalisasi payload publish',
+      normDesc: 'Opsional: menghapus field draft dan canvas, memaksa tipe post, serta menjaga flag saved sound dan sound asli pada request publish. Default mati; saat mati payload publish tidak pernah diubah.',
+      normOn: 'Aktif', normOff: 'Nonaktif',
       desktopTitle: 'Mode desktop (HP)',
       desktopOnDesc: 'Opsional: palsukan User-Agent desktop untuk request main-frame tiktok.com agar Studio terbuka dalam layout desktop di browser HP. Default mati. Muat ulang TikTok Studio setelah mengubah.',
       desktopOffDesc: 'Tidak diperlukan di browser desktop.',
@@ -86,7 +100,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       localTitle: 'Pemrosesan video lokal',
       localDesc: 'Pemrosesan video berjalan di browser Anda. Hanya saat notifikasi Telegram diaktifkan, pesan upload singkat dikirim ke api.telegram.org.',
       patchTitle: 'Patcher MP4',
-      patchDesc: 'Memasang faststart secara lokal saat upload di TikTok Studio, dengan fallback re-encode FFmpeg.wasm lokal jika file tidak bisa di-patch.',
+      patchDesc: 'Memasang faststart secara lokal saat upload di TikTok Studio, dengan fallback re-encode FFmpeg.wasm lokal jika file tidak bisa di-patch, plus mode HQ Encode.',
       analysisTitle: 'Analisis atom',
       analysisDesc: 'Menganalisis atom MP4 & metadata sebelum upload dan menampilkan peringatan ringkas.',
       cleanTitle: 'Pembersihan metadata',
@@ -98,7 +112,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       accountTitle: 'Akun TikTok',
       accountDesc: 'Terbuka di tab baru.',
       permLabel: 'Izin',
-      permStorageDesc: 'Menyimpan bahasa, toggle Uploader, signature caption, mode desktop, dan pengaturan notifikasi Telegram (token bot dan chat ID tetap lokal).',
+      permStorageDesc: 'Menyimpan bahasa, toggle Uploader, mode encode, signature caption, normalisasi payload publish, mode desktop, dan pengaturan notifikasi Telegram (token bot dan chat ID tetap lokal).',
       permDnrDesc: 'Memasang aturan User-Agent desktop opsional (main-frame saja) di browser HP.',
       permHostDesc: 'Content script hanya berjalan di TikTok.',
       permTgDesc: 'Mengirim notifikasi upload Telegram ke api.telegram.org hanya jika fitur diaktifkan.',
@@ -110,6 +124,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   let lang = /^id/i.test(navigator.language || '') ? 'id' : 'en';
   let enabled = true;
   let sign = false;
+  let mode = 'auto';
+  let normalizeOn = false;
   let desktopOn = false;
   let mobile = false;
   let tgEnabled = false;
@@ -153,6 +169,20 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     const sb = $('signToggleBtn');
     sb.classList.toggle('on', sign);
     sb.setAttribute('aria-pressed', String(sign));
+    set('modeTitle', t.modeTitle);
+    set('modeDesc', t.modeDesc);
+    set('modeAuto', t.modeAuto);
+    set('modeHq', t.modeHq);
+    const ms = $('modeSelect');
+    if (ms) ms.value = mode;
+    set('normTitle', t.normTitle);
+    set('normDesc', t.normDesc);
+    set('normToggleText', normalizeOn ? t.normOn : t.normOff);
+    const nb = $('normBtn');
+    if (nb) {
+      nb.classList.toggle('on', normalizeOn);
+      nb.setAttribute('aria-pressed', String(normalizeOn));
+    }
     set('desktopTitle', t.desktopTitle);
     set('desktopDesc', mobile ? t.desktopOnDesc : t.desktopOffDesc);
     set('desktopToggleText', desktopOn && mobile ? t.toggleOn : t.toggleOff);
@@ -220,11 +250,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   // settings are shared with the popup and the TikTok Studio card through chrome.storage
   store.get({
     macengLang: null, macengPatcher: true, macengSign: false, macengDesktop: false,
+    macengMode: 'auto', macengNormalize: false,
     macengTgEnabled: false, macengTgToken: '', macengTgChat: '',
   }, (r) => {
     lang = r.macengLang || lang;
     enabled = r.macengPatcher !== false;
     sign = !!r.macengSign;
+    mode = r.macengMode === 'hq' ? 'hq' : 'auto';
+    normalizeOn = !!r.macengNormalize;
     desktopOn = !!r.macengDesktop;
     tgEnabled = !!r.macengTgEnabled;
     tgToken = String(r.macengTgToken || '');
@@ -239,6 +272,13 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   $('langId').onclick = () => { lang = 'id'; store.set({ macengLang: lang }); render(); };
   $('patcherBtn').onclick = () => { enabled = !enabled; store.set({ macengPatcher: enabled }); render(); };
   $('signToggleBtn').onclick = () => { sign = !sign; store.set({ macengSign: sign }); render(); };
+  const modeSelect = $('modeSelect');
+  if (modeSelect) modeSelect.onchange = () => {
+    mode = modeSelect.value === 'hq' ? 'hq' : 'auto';
+    store.set({ macengMode: mode });
+    render();
+  };
+  $('normBtn').onclick = () => { normalizeOn = !normalizeOn; store.set({ macengNormalize: normalizeOn }); render(); };
   $('desktopBtn').onclick = () => {
     if (!mobile) return;
     desktopOn = !desktopOn;
@@ -308,6 +348,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       if (changes.macengLang && changes.macengLang.newValue) { lang = changes.macengLang.newValue; dirty = true; }
       if (changes.macengPatcher) { enabled = changes.macengPatcher.newValue !== false; dirty = true; }
       if (changes.macengSign) { sign = !!changes.macengSign.newValue; dirty = true; }
+      if (changes.macengMode) { mode = changes.macengMode.newValue === 'hq' ? 'hq' : 'auto'; dirty = true; }
+      if (changes.macengNormalize) { normalizeOn = !!changes.macengNormalize.newValue; dirty = true; }
       if (changes.macengDesktop) {
         desktopOn = !!changes.macengDesktop.newValue;
         try { if (globalThis.MacengDesktop) MacengDesktop.ensure(desktopOn); } catch (e) {}

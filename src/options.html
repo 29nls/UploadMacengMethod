@@ -41,12 +41,32 @@
       </div>
       <div class="option-row">
         <div class="option-text">
+          <div class="option-title" id="modeTitle"></div>
+          <div class="option-desc" id="modeDesc"></div>
+        </div>
+        <select id="modeSelect" class="mode-select" aria-labelledby="modeTitle">
+          <option value="auto" id="modeAuto"></option>
+          <option value="hq" id="modeHq"></option>
+        </select>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
           <div class="option-title" id="signToggleTitle"></div>
           <div class="option-desc" id="signToggleDesc"></div>
         </div>
         <button id="signToggleBtn" class="action action-toggle option-toggle" type="button" aria-pressed="false">
           <span class="sw"><i></i></span>
           <span id="signToggleText"></span>
+        </button>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="normTitle"></div>
+          <div class="option-desc" id="normDesc"></div>
+        </div>
+        <button id="normBtn" class="action action-toggle option-toggle" type="button" aria-pressed="false">
+          <span class="sw"><i></i></span>
+          <span id="normToggleText"></span>
         </button>
       </div>
       <div class="option-row">

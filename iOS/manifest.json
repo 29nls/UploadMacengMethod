@@ -1,12 +1,24 @@
 {
   "manifest_version": 3,
   "name": "UploadMacengMethod Local",
-  "version": "1.11.0",
-  "description": "UploadMacengMethod v1.11: local MP4 faststart patcher for TikTok Studio.",
+  "version": "1.13.0",
+  "description": "UploadMacengMethod v1.13: local MP4 faststart patcher, FFmpeg fallback, and iOS WebCodecs hardware encode for TikTok Studio.",
   "minimum_chrome_version": "111",
   "action": {
     "default_title": "UploadMacengMethod",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   },
   "options_ui": {
     "page": "options.html",
@@ -41,8 +53,10 @@
       "js": [
         "patcher.js",
         "meta.js",
+        "webcodecs.js",
         "reencode.js",
         "sign-setting.js",
+        "normalize-setting.js",
         "desktop-setting.js",
         "upload-card.js"
       ],

@@ -673,6 +673,212 @@ function audioTrackCase() {
 }
 
 
+// Full-table two-track fixture used by smart-interleave and amve tests.
+function u32Bytes(v) { const b = new Uint8Array(4); setU32(b, 0, v); return b; }
+function sttsBox(durations) {
+  const runs = [];
+  for (const d of durations) {
+    const last = runs[runs.length - 1];
+    if (last && last.delta === d) last.count++;
+    else runs.push({ count: 1, delta: d });
+  }
+  const p = new Uint8Array(8 + runs.length * 8);
+  setU32(p, 4, runs.length);
+  runs.forEach((r, i) => { setU32(p, 8 + i * 8, r.count); setU32(p, 12 + i * 8, r.delta); });
+  return box('stts', p);
+}
+function stssBox(keys) {
+  const p = new Uint8Array(8 + keys.length * 4);
+  setU32(p, 4, keys.length);
+  keys.forEach((k, i) => setU32(p, 8 + i * 4, k));
+  return box('stss', p);
+}
+function visualHeader(w, h) {
+  const p = new Uint8Array(78);
+  p[6] = 0; p[7] = 1;
+  p[24] = w >> 8; p[25] = w & 0xff; p[26] = h >> 8; p[27] = h & 0xff;
+  setU32(p, 28, 0x00480000); setU32(p, 32, 0x00480000);
+  p[40] = 0; p[41] = 1;
+  setU32(p, 74, 0x0018);
+  p[76] = 0xff; p[77] = 0xff;
+  return p;
+}
+function avcCBox() { return box('avcC', Uint8Array.from([1, 0x64, 0, 0x2a, 0xff, 0xe1, 0, 0])); }
+function videoStsdBox(amvePayload) {
+  const parts = [visualHeader(640, 360), avcCBox()];
+  if (amvePayload) parts.push(box('amve', amvePayload));
+  return box('stsd', concat([new Uint8Array(4), u32Bytes(1), box('avc1', concat(parts))]));
+}
+function stcoListBox(offsets) {
+  const p = new Uint8Array(8 + offsets.length * 4);
+  setU32(p, 4, offsets.length);
+  offsets.forEach((v, i) => setU32(p, 8 + i * 4, v));
+  return box('stco', p);
+}
+function buildInterleaveFixture({ layout = 'segregated', amvePayload = null } = {}) {
+  const ftyp = ftypBox();
+  const vSizes = [16, 16, 16, 16];
+  const aSizes = [8, 8, 8, 8, 8, 8];
+  const vData = vSizes.map((n, i) => pattern(n, 10 + i));
+  const aData = aSizes.map((n, i) => pattern(n, 30 + i));
+  const order = [];
+  if (layout === 'segregated') {
+    for (let i = 0; i < vData.length; i++) order.push({ kind: 'v', i });
+    for (let i = 0; i < aData.length; i++) order.push({ kind: 'a', i });
+  } else {
+    for (let i = 0; i < Math.max(vData.length, aData.length); i++) {
+      if (i < vData.length) order.push({ kind: 'v', i });
+      if (i < aData.length) order.push({ kind: 'a', i });
+    }
+  }
+  const mediaParts = [];
+  let rel = 0;
+  const vOff = [], aOff = [];
+  for (const op of order) {
+    const data = op.kind === 'v' ? vData[op.i] : aData[op.i];
+    if (op.kind === 'v') vOff[op.i] = rel; else aOff[op.i] = rel;
+    mediaParts.push(data);
+    rel += data.length;
+  }
+  const media = concat(mediaParts);
+  const mdat = box('mdat', media);
+  const base = ftyp.length + 8;
+  const vStbl = box('stbl', concat([
+    videoStsdBox(amvePayload),
+    sttsBox([3000, 3000, 3000, 3000]),
+    stssBox([1, 3]),
+    stscBox([[1, 1, 1]]),
+    stszBox(vSizes),
+    stcoListBox(vOff.map(o => base + o))
+  ]));
+  const aStbl = box('stbl', concat([
+    sttsBox([1024, 1024, 1024, 1024, 1024, 1024]),
+    stscBox([[1, 1, 1]]),
+    stszBox(aSizes),
+    stcoListBox(aOff.map(o => base + o))
+  ]));
+  const trakOf = (handler, timescale, duration, stbl) => box('trak', concat([
+    tkhdBox(0, duration),
+    box('mdia', concat([mdhdBox(0, timescale, duration), hdlrBox(handler), box('minf', stbl)]))
+  ]));
+  const moov = box('moov', concat([
+    mvhdBox(0, 1000, 40_000),
+    trakOf('vide', 90000, 12000, vStbl),
+    trakOf('soun', 48000, 6144, aStbl),
+    box('udta', new Uint8Array(0))
+  ]));
+  return concat([ftyp, mdat, moov]);
+}
+
+// Reads per-sample bytes in sample order from a patched file, using its
+// stsz/stsc/stco tables. Test-only mirror of the span walk.
+function sampleBytesOf(buf, handler) {
+  const top = readBoxes(buf, 0, buf.length);
+  const moov = top.find(b => b.type === 'moov');
+  const moovKids = readBoxes(buf, moov.payload, moov.start + moov.size);
+  const trak = moovKids.find(t => {
+    if (t.type !== 'trak') return false;
+    const tk = readBoxes(buf, t.payload, t.start + t.size);
+    const mdia = tk.find(k => k.type === 'mdia');
+    const mk = readBoxes(buf, mdia.payload, mdia.start + mdia.size);
+    const hdlr = mk.find(k => k.type === 'hdlr');
+    return typeAt(buf, hdlr.payload + 8) === handler;
+  });
+  const tk = readBoxes(buf, trak.payload, trak.start + trak.size);
+  const mdia = tk.find(k => k.type === 'mdia');
+  const mk = readBoxes(buf, mdia.payload, mdia.start + mdia.size);
+  const minf = mk.find(k => k.type === 'minf');
+  const stbl = readBoxes(buf, minf.payload, minf.start + minf.size).find(k => k.type === 'stbl');
+  const stblKids = readBoxes(buf, stbl.payload, stbl.start + stbl.size);
+  const stsz = stblKids.find(k => k.type === 'stsz');
+  const stsc = stblKids.find(k => k.type === 'stsc');
+  const stco = stblKids.find(k => k.type === 'stco');
+  const n = u32(buf, stsz.payload + 8);
+  const sizes = [];
+  for (let i = 0; i < n; i++) sizes.push(u32(buf, stsz.payload + 12 + i * 4));
+  const rows = [];
+  const sc = u32(buf, stsc.payload + 4);
+  for (let i = 0; i < sc; i++) rows.push([u32(buf, stsc.payload + 8 + i * 12), u32(buf, stsc.payload + 12 + i * 12)]);
+  const co = u32(buf, stco.payload + 4);
+  const outs = [];
+  let si = 0;
+  for (let ci = 0; ci < co && si < n; ci++) {
+    let spc = rows[0][1];
+    for (const r of rows) if (r[0] <= ci + 1) spc = r[1];
+    let pos = u32(buf, stco.payload + 8 + ci * 4);
+    for (let j = 0; j < spc && si < n; j++) {
+      outs.push(buf.slice(pos, pos + sizes[si]));
+      pos += sizes[si];
+      si++;
+    }
+  }
+  return outs;
+}
+
+function interleaveCase() {
+  const input = buildInterleaveFixture({ layout: 'segregated' });
+  return caseResult('smart-interleave-segregated', () => {
+    const res = patcher.patchWithReport(input);
+    eq(res.report.interleaved, true, 'segregated layout is rebuilt');
+    const out = Uint8Array.from(res.bytes);
+    eq(patcher._verifyDetailed(input, out).ok, true, 'interleaved output verifies');
+    const vIn = sampleBytesOf(input, 'vide');
+    const vOut = sampleBytesOf(out, 'vide');
+    eq(vOut.length, vIn.length, 'video sample count preserved');
+    for (let i = 0; i < vIn.length; i++) eqBytes(vOut[i], vIn[i], 'video sample ' + i + ' byte-identical');
+    const aIn = sampleBytesOf(input, 'soun');
+    const aOut = sampleBytesOf(out, 'soun');
+    eq(aOut.length, aIn.length, 'audio sample count preserved');
+    // First two audio samples stay byte-identical; last four are filler.
+    for (let i = 0; i < aIn.length - 4; i++) eqBytes(aOut[i], aIn[i], 'early audio sample ' + i + ' byte-identical');
+    eq(containsAscii(out, 'UploadMacengMethod'), true, 'metadata tag written');
+  });
+}
+
+function interleaveHealthyCase() {
+  const input = buildInterleaveFixture({ layout: 'interleaved' });
+  return caseResult('smart-interleave-healthy-untouched', () => {
+    const res = patcher.patchWithReport(input);
+    eq(res.report.interleaved, false, 'healthy interleaved layout is not rebuilt');
+    const out = Uint8Array.from(res.bytes);
+    eq(patcher._verifyDetailed(input, out).ok, true, 'output verifies');
+  });
+}
+
+function amveCase() {
+  const payload = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
+  const input = buildInterleaveFixture({ layout: 'interleaved' });
+  return caseResult('amve-injection', () => {
+    const out = Uint8Array.from(patcher.processAndReport(input, { sourceAmve: payload }).bytes);
+    eq(patcher._verifyDetailed(input, out).ok, true, 'output with amve verifies');
+    const got = patcher.extractAmve(out);
+    eq(!!got, true, 'extractAmve finds injected box');
+    if (got) eqBytes(got, payload, 'amve payload preserved');
+    const vIn = sampleBytesOf(input, 'vide');
+    const vOut = sampleBytesOf(out, 'vide');
+    for (let i = 0; i < vIn.length; i++) eqBytes(vOut[i], vIn[i], 'video sample ' + i + ' untouched');
+
+    const again = Uint8Array.from(patcher.patchWithReport(out, { sourceAmve: payload }).bytes);
+    eq(patcher._verifyDetailed(out, again).ok, true, 'idempotent re-patch verifies');
+    const after = patcher.extractAmve(again);
+    if (after) eqBytes(after, payload, 'amve payload kept without duplication');
+  });
+}
+
+function amveExistingCase() {
+  const payload = Uint8Array.from([9, 8, 7, 6, 5, 4, 3, 2]);
+  const input = buildInterleaveFixture({ layout: 'interleaved', amvePayload: payload });
+  return caseResult('amve-existing-preserved', () => {
+    const got = patcher.extractAmve(input);
+    eq(!!got, true, 'extractAmve reads source box');
+    if (got) eqBytes(got, payload, 'source amve payload');
+    const out = Uint8Array.from(patcher.patchWithReport(input, { sourceAmve: payload }).bytes);
+    eq(patcher._verifyDetailed(input, out).ok, true, 'verification passes');
+    const after = patcher.extractAmve(out);
+    if (after) eqBytes(after, payload, 'existing amve kept');
+  });
+}
+
 // Pre-existing mdir iTunes metadata (multiple udta boxes + QuickTime direct
 // atoms): only encoder tags are updated to TAG_TEXT; artist, comment, title,
 // artwork, ©day and every other metadata box/atom are preserved; no new
@@ -866,6 +1072,10 @@ results.push(corruptPublicPathCase('corrupt-stco-throws', (out) => { const o = f
 results.push(corruptPublicPathCase('corrupt-ftyp-throws', (out) => { const o = readBoxes(out, 0, out.length).find(b => b.type === 'ftyp').start + 4; out[o] ^= 0xff; return o; }, MSG_UNREADABLE));
 results.push(corruptPublicPathCase('corrupt-media-throws', (out) => { const o = readBoxes(out, 0, out.length).find(b => b.type === 'mdat').payload; out[o] ^= 0xff; return o; }, MSG_MEDIA));
 results.push(audioTrackCase());
+results.push(interleaveCase());
+results.push(interleaveHealthyCase());
+results.push(amveCase());
+results.push(amveExistingCase());
 results.push(incompleteTablesCase());
 results.push(emptyFileCase());
 results.push(noCopyCase());

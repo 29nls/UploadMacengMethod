@@ -5,9 +5,12 @@ Install:
 2. Open chrome://extensions (or edge://extensions) and enable Developer mode.
 3. Click Load unpacked and select the extracted folder.
 
-Fitur saat ini (v1.10.1): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
-fallback re-encode FFmpeg.wasm lokal, analisis atom/metadata di TikTok Studio, dan halaman Pengaturan.
-Ekstensi tidak mengubah payload publish TikTok dan tidak melakukan pencarian akun. Signature caption & mention
+Fitur saat ini (v1.13.0): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
+re-encode lokal FFmpeg.wasm (mode FastStart otomatis dan mode HQ Encode: sisi pendek maksimal 1080, FPS dan
+tag HDR sumber dipertahankan, bitrate target dari sumber), analisis atom/metadata di TikTok Studio, dan
+halaman Pengaturan. Ikon ekstensi 16/32/48/128 disertakan.
+Payload publish TikTok tidak diubah dan tidak ada pencarian akun kecuali opsi "Normalisasi payload publish"
+diaktifkan (default MATI). Signature caption & mention
 @maceng.3gp opsional lewat tombol "Signature & mention caption" di Pengaturan (default MATI). Mode desktop
 opsional di browser HP lewat tombol "Mode desktop" (default MATI). Notifikasi upload Telegram opsional lewat
 bagian "Notifikasi Telegram" di Pengaturan (default MATI; token bot + chat ID disimpan lokal; hanya metadata
@@ -279,3 +282,45 @@ v1.11.0 - UI Spotify-inspired, accessibility, dan copy fixes
 - Copy faktual tanpa em dash dan tanpa emoji di notifikasi Telegram; komentar kode
   dibersihkan dari banner dan riwayat versi.
 - Versi manifest dan footer: v1.11.0.
+
+
+=====================================================================
+v1.12.0 - Keunggulan pipeline ABIMS (mode HQ, normalisasi payload, ikon)
+=====================================================================
+- Mode encode lewat Pengaturan (storage macengMode, default "auto"):
+  "FastStart (auto)" mem-patch dulu lalu fallback encode ulang hanya saat FastStart gagal;
+  "HQ Encode" selalu encode ulang lalu patch. Fallback re-encode kini memakai meta sumber:
+  FPS dipertahankan (dibatasi 60), sisi pendek maksimal 1080, bitrate target 0.877x
+  bitrate sumber (lantai 1.2 Mbps di auto, 6 Mbps di HQ, maks 15 Mbps; CRF 20 bila
+  bitrate tidak diketahui), tag warna HLG/PQ dipertahankan, metadata/chapters dihapus.
+- Normalisasi payload publish opsional (storage macengNormalize, default MATI) lewat
+  normalize-setting.js + page-hook.js: menghapus draft/canvas_config/vedit_segment_info,
+  memaksa post_type 3 dan enter_post_page_from 1, menurunkan music_id_string dari
+  music_info.id, menjaga saved sound (hapus tiktok_snap_shot_lite_params, application 1),
+  dan menyetel has_original_audio 1 saat tidak ada musik eksternal.
+- Tambah ikon ekstensi 16/32/48/128 (monogram M di tile hijau) di manifest GENERAL dan iOS.
+- meta.js: fpsNum/fpsDen, rotation, hdrMode, hasAudio; reencode.js: buildArgs().
+- Test: meta 14 kasus, reencode 21 kasus, upload-card 42 kasus, page-hook 20 kasus.
+- Versi manifest dan footer: v1.12.0.
+
+
+=====================================================================
+v1.13.0 - WebCodecs iOS, smart interleaving, dan amve Dolby Vision
+=====================================================================
+- Tambah webcodecs.js: jalur encode hardware iOS/WebKit (VideoDecoder + VideoEncoder
+  H.264, prefer-hardware) yang mendemux MP4/MOV lokal, me-render frame dengan rotasi
+  dan skala ke sisi pendek maksimal 1080, meng-encode H.264, mempertahankan audio AAC
+  apa adanya, lalu memux MP4 FastStart dengan sampel ter-interleave. Jika WebCodecs
+  tidak didukung atau sumber HDR/codec tidak cocok, reencode.js otomatis fallback ke
+  FFmpeg.wasm. Mode HQ dan fallback tetap memakai bitrate/FPS yang sama.
+- Smart interleaving: layout mdat yang terpisah (semua video lalu semua audio)
+  dibangun ulang per sampel berdasarkan DTS (stsc/stco ditulis ulang); layout yang
+  sudah sehat tidak diubah. Ini yang membuat output WebCodecs langsung streamable.
+- amve Dolby Vision: payload amve 8 byte dari video sample entry sumber disalin ke
+  output WebCodecs dan disuntikkan ke video stsd oleh patcher saat encode ulang
+  (opsi sourceAmve); box yang sudah ada tidak diduplikasi.
+- Invarian video track: stsz, stts, ctts, stss, dan stsd (setelah amve aditif dilepas)
+  byte-identik; sampel video byte-identik berurutan; audio identik kecuali ekor filler;
+  verifier menolak span di luar mdat atau tumpang tindih. Hanya stsc/stco yang boleh
+  berubah karena interleaving.
+- Versi manifest dan footer: v1.13.0.

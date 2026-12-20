@@ -440,6 +440,305 @@ const MacengFastStartEngine = (function () {
     return rows;
   }
 
+  function readSttsDurations(trak) {
+    const n = path(trak, ['mdia', 'minf', 'stbl', 'stts']);
+    if (!n) return null;
+    const p = payloadStart(n);
+    if (p + 8 > n.raw.length) return null;
+    const count = u32(n.raw, p + 4);
+    if (p + 8 + count * 8 > n.raw.length) return null;
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const c = u32(n.raw, p + 8 + i * 8), d = u32(n.raw, p + 12 + i * 8);
+      for (let j = 0; j < c; j++) out.push(d);
+    }
+    return out;
+  }
+  function readTrackTimescale(trak) {
+    const mdhd = path(trak, ['mdia', 'mdhd']);
+    if (!mdhd) return 0;
+    try { return readTimeHeader(mdhd).timescale; } catch (_) { return 0; }
+  }
+
+  // Per-track layout with sample byte spans and decode times. `valid` means
+  // every chunk lies inside mdat and timing is complete, which interleave
+  // planning requires; callers fall back to a whole-mdat copy otherwise.
+  function trackLayout(trak, mdatStart, mdatEnd) {
+    let sizes, stsc, offInfo;
+    try {
+      sizes = readStsz(trak);
+      stsc = readStsc(trak);
+      offInfo = readChunkOffsets(trak);
+    } catch (_) { return null; }
+    if (!sizes || !stsc.length) return null;
+    const chunks = [];
+    const samples = new Array(sizes.length);
+    let sampleIndex = 0;
+    let valid = true;
+    for (let ci = 0; ci < offInfo.offsets.length && sampleIndex < sizes.length; ci++) {
+      let row = stsc[0];
+      for (const e of stsc) if (e[0] <= ci + 1) row = e;
+      const take = Math.min(row[1], sizes.length - sampleIndex);
+      if (take <= 0) { valid = false; break; }
+      const startAbs = offInfo.offsets[ci];
+      const chunkSamples = [];
+      let cursor = startAbs;
+      for (let j = 0; j < take; j++) {
+        const size = sizes[sampleIndex];
+        if (!Number.isFinite(cursor) || cursor < mdatStart || cursor + size > mdatEnd) valid = false;
+        const sample = { index: sampleIndex, offset: cursor, relOffset: cursor - mdatStart, size };
+        samples[sampleIndex] = sample;
+        chunkSamples.push(sample);
+        cursor += size;
+        sampleIndex++;
+      }
+      chunks.push({ offset: startAbs, relOffset: startAbs - mdatStart, byteLength: cursor - startAbs, samples: chunkSamples });
+    }
+    if (sampleIndex !== sizes.length) valid = false;
+    let totalTicks = 0;
+    const durs = readSttsDurations(trak);
+    const timescale = readTrackTimescale(trak);
+    if (durs && durs.length === sizes.length && timescale > 0) {
+      let t = 0;
+      for (let i = 0; i < samples.length; i++) {
+        if (!samples[i]) { valid = false; break; }
+        samples[i].dtsTicks = t;
+        samples[i].dtsSec = t / timescale;
+        samples[i].durTicks = durs[i];
+        t += durs[i];
+      }
+      totalTicks = t;
+    } else {
+      valid = false;
+    }
+    return { sizes, offsets: offInfo.offsets, is64: offInfo.is64, stsc, chunks, samples, timescale, totalTicks, valid };
+  }
+
+  function isInterleaveHealthy(items) {
+    if (items.length < 2) return true;
+    const entries = [];
+    for (let t = 0; t < items.length; t++) {
+      const layout = items[t].layout;
+      if (!layout || !layout.valid || !layout.samples.length) return true;
+      for (const s of layout.samples) entries.push({ rel: s.relOffset, size: s.size, t });
+    }
+    entries.sort((a, b) => a.rel - b.rel || a.t - b.t);
+    let transitions = 0;
+    for (let i = 1; i < entries.length; i++) if (entries[i].t !== entries[i - 1].t) transitions++;
+    return transitions >= 2;
+  }
+
+  // Splits tracks into per-sample chunks merged by decode time, so each track's
+  // samples stay in the same order and keep their exact bytes while the
+  // container becomes streamable.
+  function buildInterleavePlan(items) {
+    const n = items.length;
+    const cursors = new Array(n).fill(0);
+    const perTrackSpans = items.map(it => new Array(it.layout.samples.length));
+    const perTrackChunks = items.map(() => []);
+    const ops = [];
+    let rel = 0;
+    for (;;) {
+      let best = -1;
+      let bestTime = Infinity;
+      for (let i = 0; i < n; i++) {
+        const s = items[i].layout.samples[cursors[i]];
+        if (!s) continue;
+        if (s.dtsSec < bestTime - 1e-12) { bestTime = s.dtsSec; best = i; }
+      }
+      if (best < 0) break;
+      const i = best;
+      const idx = cursors[i]++;
+      const s = items[i].layout.samples[idx];
+      const destRel = rel;
+      perTrackSpans[i][idx] = destRel;
+      const chunks = perTrackChunks[i];
+      const last = chunks[chunks.length - 1];
+      if (last && last.relOffset + last.byteLength === destRel) {
+        last.sampleCount++;
+        last.byteLength += s.size;
+      } else {
+        chunks.push({ relOffset: destRel, sampleCount: 1, byteLength: s.size });
+      }
+      ops.push({ track: i, sampleIndex: idx, srcRel: s.relOffset, size: s.size, destRel });
+      rel += s.size;
+    }
+    for (let i = 0; i < n; i++) {
+      if (cursors[i] !== items[i].layout.samples.length) return null;
+    }
+    return { perTrackSpans, perTrackChunks, ops, totalBytes: rel };
+  }
+
+  function makeStscRaw(chunks) {
+    const runs = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const spc = chunks[i].sampleCount;
+      const last = runs[runs.length - 1];
+      if (last && last.spc === spc) continue;
+      runs.push({ firstChunk: i + 1, spc });
+    }
+    const payload = new Uint8Array(8 + runs.length * 12);
+    wU32(payload, 4, runs.length);
+    for (let i = 0; i < runs.length; i++) {
+      wU32(payload, 8 + i * 12, runs[i].firstChunk);
+      wU32(payload, 12 + i * 12, runs[i].spc);
+      wU32(payload, 16 + i * 12, 1);
+    }
+    return box('stsc', payload);
+  }
+  function replaceLeaf(trak, typePath, raw) {
+    const parent = path(trak, typePath.slice(0, -1));
+    if (!parent || !parent.children) return false;
+    const idx = parent.children.findIndex(c => c.type === typePath[typePath.length - 1]);
+    if (idx < 0) return false;
+    parent.children[idx] = { type: typePath[typePath.length - 1], raw, children: null };
+    return true;
+  }
+
+  const VISUAL_ENTRIES = new Set(['avc1', 'avc3', 'hvc1', 'hev1', 'av01', 'vp09']);
+  function stsdEntries(raw) {
+    if (!raw || raw.length < 16 || typeOf(raw, 4) !== 'stsd') return null;
+    const count = u32(raw, 12);
+    const entries = [];
+    let o = 16;
+    for (let i = 0; i < count; i++) {
+      if (o + 8 > raw.length) return null;
+      const size = u32(raw, o);
+      if (size < 8 || o + size > raw.length) return null;
+      entries.push({ start: o, size, end: o + size, type: typeOf(raw, o + 4) });
+      o += size;
+    }
+    return { count, entries, end: Math.min(o, raw.length) };
+  }
+  function visualChildren(raw, entry) {
+    const out = [];
+    let p = entry.start + 86;
+    while (p + 8 <= entry.end) {
+      const size = u32(raw, p);
+      if (size < 8 || p + size > entry.end) break;
+      out.push({ start: p, size, end: p + size, type: typeOf(raw, p + 4) });
+      p += size;
+    }
+    return out;
+  }
+  function rewriteFirstVisualEntry(raw, mutate) {
+    const info = stsdEntries(raw);
+    if (!info || !info.entries.length) return raw;
+    const e = info.entries[0];
+    if (!VISUAL_ENTRIES.has(e.type)) return raw;
+    const changed = mutate(raw, e, info);
+    if (!changed) return raw;
+    const parts = [raw.slice(0, e.start), changed, raw.slice(e.end)];
+    const out = concat(parts);
+    wU32(out, 0, out.length);
+    return out;
+  }
+  function injectAmveStsd(raw, payload) {
+    return rewriteFirstVisualEntry(raw, (buf, e) => {
+      const kids = visualChildren(buf, e);
+      if (kids.some(k => k.type === 'amve')) return null;
+      const entryRaw = buf.slice(e.start, e.end);
+      const extra = box('amve', payload);
+      const out = new Uint8Array(entryRaw.length + extra.length);
+      out.set(entryRaw, 0);
+      out.set(extra, entryRaw.length);
+      wU32(out, 0, out.length);
+      return out;
+    });
+  }
+  function stripAmveStsd(raw) {
+    const info = stsdEntries(raw);
+    if (!info) return raw;
+    let changed = false;
+    const parts = [];
+    let cursor = 0;
+    for (const e of info.entries) {
+      if (cursor < e.start) parts.push(raw.slice(cursor, e.start));
+      let entryRaw = raw.slice(e.start, e.end);
+      if (VISUAL_ENTRIES.has(e.type)) {
+        // The patcher intentionally zeros the 32-byte compressor name; it is
+        // device metadata, not codec configuration, so normalization ignores it.
+        if (entryRaw.length >= 82) {
+          const before = entryRaw.slice(0, 82);
+          for (let z = 50; z < 82; z++) {
+            if (before[z] !== 0) changed = true;
+            before[z] = 0;
+          }
+          entryRaw.set(before.subarray(0, 82), 0);
+        }
+        const kids = visualChildren(raw, e);
+        const kept = kids.filter(k => k.type !== 'amve');
+        if (kept.length !== kids.length) {
+          changed = true;
+          const ep = [entryRaw.slice(0, 86)];
+          for (const k of kept) ep.push(raw.slice(k.start, k.end));
+          entryRaw = concat(ep);
+          wU32(entryRaw, 0, entryRaw.length);
+        }
+      }
+      parts.push(entryRaw);
+      cursor = e.end;
+    }
+    if (cursor < raw.length) parts.push(raw.slice(cursor));
+    if (!changed) return raw;
+    const out = concat(parts);
+    wU32(out, 0, out.length);
+    return out;
+  }
+  function extractAmveFromStsd(raw) {
+    const info = stsdEntries(raw);
+    if (!info || !info.entries.length) return null;
+    const e = info.entries[0];
+    if (!VISUAL_ENTRIES.has(e.type)) return null;
+    for (const k of visualChildren(raw, e)) {
+      if (k.type === 'amve' && k.size - 8 === 8) return raw.slice(k.start + 8, k.end);
+    }
+    return null;
+  }
+  function injectAmveIntoMoov(outMoov, sourceAmve) {
+    if (!sourceAmve) return;
+    const payload = asU8(sourceAmve);
+    if (payload.length !== 8) throw new Error('UploadMacengMethod FastStart: amve payload harus 8 byte.');
+    const video = tracks(outMoov).find(t => handlerOf(t) === 'vide');
+    if (!video) throw new Error('UploadMacengMethod FastStart: video track tidak ditemukan untuk amve.');
+    const stsd = path(video, ['mdia', 'minf', 'stbl', 'stsd']);
+    if (!stsd) throw new Error('UploadMacengMethod FastStart: stsd video tidak ditemukan untuk amve.');
+    const next = injectAmveStsd(stsd.raw, payload);
+    if (next !== stsd.raw) stsd.raw = next;
+  }
+  function extractAmve(input) {
+    try {
+      const u8 = asU8(input);
+      const top = []; let o = 0;
+      while (o + 8 <= u8.length) {
+        const h = readHeader(u8, o, u8.length);
+        if (!h) break;
+        top.push(h); o = h.end;
+      }
+      const moovTop = top.find(x => x.type === 'moov');
+      if (!moovTop) return null;
+      const moov = { type: 'moov', raw: u8.slice(moovTop.offset, moovTop.end), children: parseTree(u8, moovTop.offset + moovTop.header, moovTop.end) };
+      for (const trak of tracks(moov)) {
+        if (handlerOf(trak) !== 'vide') continue;
+        const stsd = path(trak, ['mdia', 'minf', 'stbl', 'stsd']);
+        if (stsd) return extractAmveFromStsd(stsd.raw);
+      }
+      return null;
+    } catch (_) { return null; }
+  }
+  function overwriteAudioTailSpans(output, spans, count) {
+    const n = Math.min(count, spans.length);
+    for (let i = spans.length - n; i < spans.length; i++) {
+      const [absOffset, size] = spans[i];
+      if (absOffset < 0 || absOffset + size > output.length) {
+        throw new Error('UploadMacengMethod FastStart: audio tail sample out of range.');
+      }
+      for (let b = 0; b < size; b++) {
+        output[absOffset + b] = b < AUDIO_TAIL_FILLER.length ? AUDIO_TAIL_FILLER[b] : 0;
+      }
+    }
+  }
+
   // Maps every sample of a track to its [absoluteOffset, size] in the
   // ORIGINAL file, using that track's own (untouched) stsz/stsc/chunk
   // offset tables. Needed to locate the trailing audio samples to
@@ -517,16 +816,46 @@ const MacengFastStartEngine = (function () {
     // A view, never a copy: the media bytes are written once, straight into
     // their final place in the output below.
     const mediaView = input.subarray(mdatContentStart, mdat.end);
-    const mediaLength = mediaView.length;
+    let mediaLength = mediaView.length;
 
     const moov = { type: 'moov', raw: input.slice(moovTop.offset, moovTop.end), children: parseTree(input, moovTop.offset + moovTop.header, moovTop.end) };
     const outMoov = cloneTree(moov);
     const audioTrakOriginal = tracks(moov).find(t => handlerOf(t) === 'soun');
+    const videoTrakOriginal = tracks(moov).find(t => handlerOf(t) === 'vide');
+    const originalTracks = tracks(moov);
+    const outTracks = tracks(outMoov);
+    const originalOffsets = outTracks.map(t => readChunkOffsets(t));
+
+    // Rebuild mdat as decode-time-interleaved sample chunks only when both
+    // video and audio have complete tables and the input layout is segregated
+    // (or interleave was explicitly requested). Whole chunks are not enough
+    // for files that store one chunk per track, so planning works per sample.
+    let interleaveItems = null;
+    let interleavePlan = null;
+    if (audioTrakOriginal && videoTrakOriginal && opts.interleave !== false && outTracks.length === 2) {
+      const items = [];
+      for (let i = 0; i < outTracks.length; i++) {
+        const kind = handlerOf(originalTracks[i]);
+        if (kind !== 'vide' && kind !== 'soun') { items.length = 0; break; }
+        const layout = trackLayout(originalTracks[i], mdatContentStart, mdat.end);
+        items.push({ kind, layout, index: i, outTrak: outTracks[i] });
+      }
+      if (items.length === 2 && items.every(it => it.layout && it.layout.valid)) {
+        const healthy = isInterleaveHealthy(items);
+        if (opts.interleave === true || !healthy) {
+          const plan = buildInterleavePlan(items);
+          if (plan) { interleaveItems = items; interleavePlan = plan; }
+        }
+      }
+    }
+    const useInterleave = !!interleavePlan;
+    if (useInterleave) mediaLength = interleavePlan.totalBytes;
 
     // Update encoder metadata only (©too = TAG_TEXT, no URL/handle); artist,
     // comment and all other metadata are preserved. Done before the
     // placeholder moov pass so chunk offsets account for the final moov size.
     sanitizeMoovMetadata(outMoov, TAG_TEXT);
+    injectAmveIntoMoov(outMoov, opts.sourceAmve);
 
     zeroTimestamps(outMoov);
     zeroCompressorName(outMoov);
@@ -536,33 +865,87 @@ const MacengFastStartEngine = (function () {
     const free = box('free', new Uint8Array(0));
     const mdatHeader = makeMdatHeader(mediaLength);
 
-    // Pass 1: placeholder chunk offsets (0) just to measure moov's size.
-    const originalOffsets = tracks(outMoov).map(t => readChunkOffsets(t));
-    tracks(outMoov).forEach((t, i) => setChunkOffsets(t, originalOffsets[i].offsets.map(() => 0), originalOffsets[i].is64));
-    const moovPlaceholder = serialize(outMoov);
-
-    const newMediaStart = ftypBytes.length + moovPlaceholder.length + free.length + mdatHeader.length;
-    const shift = newMediaStart - (mdat.offset + mdat.header);
-
-    // Pass 2: apply the real shift to every track's existing chunk offsets.
-    tracks(outMoov).forEach((t, i) => {
-      const shifted = originalOffsets[i].offsets.map(v => v + shift);
-      setChunkOffsets(t, shifted, originalOffsets[i].is64 || shifted.some(v => v > 0xffffffff));
+    const offsetPlan = outTracks.map((t, i) => {
+      const itemIndex = interleaveItems ? interleaveItems.findIndex(it => it.index === i) : -1;
+      const count = itemIndex >= 0 ? interleavePlan.perTrackChunks[itemIndex].length : originalOffsets[i].offsets.length;
+      return { track: t, itemIndex, count, use64: originalOffsets[i].is64, orig: originalOffsets[i] };
     });
+
+    // Pass 1: placeholder chunk offsets (0) just to measure moov's size.
+    // Interleaved tracks also get their rewritten stsc before measuring.
+    let moovPlaceholder = null;
+    let newMediaStart = 0;
+    let shift = 0;
+    for (;;) {
+      for (const op of offsetPlan) {
+        if (op.itemIndex >= 0) {
+          replaceLeaf(op.track, ['mdia', 'minf', 'stbl', 'stsc'], makeStscRaw(interleavePlan.perTrackChunks[op.itemIndex]));
+        }
+        setChunkOffsets(op.track, new Array(op.count).fill(0), op.use64);
+      }
+      moovPlaceholder = serialize(outMoov);
+      newMediaStart = ftypBytes.length + moovPlaceholder.length + free.length + mdatHeader.length;
+      if (useInterleave) {
+        if (newMediaStart + mediaLength > 0xffffffff && offsetPlan.some(op => op.itemIndex >= 0 && !op.use64)) {
+          for (const op of offsetPlan) if (op.itemIndex >= 0) op.use64 = true;
+          continue;
+        }
+      } else {
+        shift = newMediaStart - (mdat.offset + mdat.header);
+        let needs64 = false;
+        for (const op of offsetPlan) {
+          if (op.use64) continue;
+          for (const v of op.orig.offsets) if (v + shift > 0xffffffff) { needs64 = true; break; }
+          if (needs64) break;
+        }
+        if (needs64) {
+          if (offsetPlan.every(op => op.use64)) break;
+          for (const op of offsetPlan) op.use64 = true;
+          continue;
+        }
+      }
+      break;
+    }
+
+    // Pass 2: write final absolute chunk offsets.
+    for (const op of offsetPlan) {
+      let offsets;
+      if (op.itemIndex >= 0) {
+        offsets = interleavePlan.perTrackChunks[op.itemIndex].map(c => newMediaStart + c.relOffset);
+      } else {
+        offsets = op.orig.offsets.map(v => v + shift);
+      }
+      setChunkOffsets(op.track, offsets, op.use64);
+    }
     const moovBytes = serialize(outMoov);
     if (moovBytes.length !== moovPlaceholder.length) {
       throw new Error('UploadMacengMethod FastStart: ukuran moov berubah setelah finalisasi offset.');
     }
 
-    // One allocation for the whole result; the media data is copied into it
-    // exactly once and the audio tail is patched in place afterwards.
+    // One allocation for the whole result; every media byte is written once.
     const output = new Uint8Array(newMediaStart + mediaLength);
     let writeAt = 0;
     for (const part of [ftypBytes, moovBytes, free, mdatHeader]) { output.set(part, writeAt); writeAt += part.length; }
     const mediaStart = writeAt;
-    output.set(mediaView, mediaStart);
+    if (useInterleave) {
+      for (const op of interleavePlan.ops) {
+        const src = mdatContentStart + op.srcRel;
+        output.set(input.subarray(src, src + op.size), mediaStart + op.destRel);
+      }
+    } else {
+      output.set(mediaView, mediaStart);
+    }
     if (audioTrakOriginal) {
-      overwriteAudioTail(output, mediaStart, audioTrakOriginal, mdatContentStart, AUDIO_TAIL_SAMPLE_COUNT);
+      if (useInterleave) {
+        const ai = interleaveItems.findIndex(it => it.kind === 'soun');
+        const relSpans = interleavePlan.perTrackSpans[ai];
+        const sizes = interleaveItems[ai].layout.sizes;
+        const spans = [];
+        for (let s = 0; s < relSpans.length; s++) spans.push([mediaStart + relSpans[s], sizes[s]]);
+        overwriteAudioTailSpans(output, spans, AUDIO_TAIL_SAMPLE_COUNT);
+      } else {
+        overwriteAudioTail(output, mediaStart, audioTrakOriginal, mdatContentStart, AUDIO_TAIL_SAMPLE_COUNT);
+      }
     }
 
     return {
@@ -572,22 +955,22 @@ const MacengFastStartEngine = (function () {
         videoUntouched: true,
         audioTailOverwritten: audioTrakOriginal ? AUDIO_TAIL_SAMPLE_COUNT : 0,
         moovMovedBeforeMdat: true,
-        movieTimescale: newMovieTimescale
+        movieTimescale: newMovieTimescale,
+        interleaved: useInterleave,
+        amveInjected: !!opts.sourceAmve
       }
     };
   }
 
-  // Verifies a patch only reordered the container: same ftyp brand, same
-  // tracks/handlers, every chunk offset moved by the media shift, stsz/stsc
-  // byte-identical, the video track 100% byte-identical, and the audio track
-  // byte-identical except for (at most) its last AUDIO_TAIL_SAMPLE_COUNT
-  // samples, which are expected to have been overwritten with filler. For a
-  // file without audio the whole mdat payload must match.
+  // Verifies the container rewrite preserves the payload invariant:
+  // same ftyp brand, tracks/handlers, stsz and timing/keyframe tables
+  // byte-identical, video stsd identical once additive amve boxes are
+  // stripped, every video sample byte-identical in sample order, and audio
+  // byte-identical except its last AUDIO_TAIL_SAMPLE_COUNT samples. stsc and
+  // stco/co64 may change when smart interleaving rebuilds mdat.
   function verifyDetailed(originalInput, outputInput) {
     const a = asU8(originalInput);
     const b = asU8(outputInput);
-    // Failure reasons, so the caller can name the actual problem instead of a
-    // generic "verification failed": 'unreadable' | 'structure' | 'tables' | 'media'.
     const fail = (reason) => ({ ok: false, reason });
 
     function parseFile(buf) {
@@ -604,18 +987,13 @@ const MacengFastStartEngine = (function () {
       const moov = { type: 'moov', raw: buf.slice(moovTop.offset, moovTop.end), children: parseTree(buf, moovTop.offset + moovTop.header, moovTop.end) };
       return {
         buf, moov, mdatContentStart: mdats[0].offset + mdats[0].header, mdatEnd: mdats[0].end,
-        ftypType: typeOf(buf, ftyp.offset + 8)   // major_brand, not the box type
+        ftypType: typeOf(buf, ftyp.offset + 8)
       };
     }
 
-    // Chunk-offset table of a track, or null when it has none.
     function offsetsOf(trak) {
       try { return readChunkOffsets(trak).offsets; } catch (_) { return null; }
     }
-
-    // The reorder moves media data by exactly (new mdat start - old mdat start),
-    // so every chunk offset must differ from its input value by that same
-    // amount; a corrupted stco/co64 entry breaks this.
     function offsetsShiftedBy(traksA, traksB, shift) {
       let seen = 0;
       for (let i = 0; i < traksA.length; i++) {
@@ -629,13 +1007,9 @@ const MacengFastStartEngine = (function () {
       }
       return seen > 0;
     }
-
-    // Per-sample [offset, length] spans, or null when the track has no complete
-    // stsz/stsc/stco set (then only whole-media comparison is meaningful).
     function spansOf(trak) {
       try { return getSampleSpans(trak); } catch (_) { return null; }
     }
-    // Word-wise equality over two views of equal length; copies nothing.
     function sameBytes(x, y) {
       const n = x.length;
       if (n !== y.length) return false;
@@ -651,6 +1025,10 @@ const MacengFastStartEngine = (function () {
       for (let i = words * 4; i < n; i++) if (x[i] !== y[i]) return false;
       return true;
     }
+    function sameOptionalBytes(x, y) {
+      if (!x || !y) return x === y;
+      return sameBytes(x, y);
+    }
     function sameSpan(fa, fb, sa, sb) {
       if (sa[1] !== sb[1]) return false;
       return sameBytes(fa.buf.subarray(sa[0], sa[0] + sa[1]), fb.buf.subarray(sb[0], sb[0] + sb[1]));
@@ -661,28 +1039,54 @@ const MacengFastStartEngine = (function () {
         fb.buf.subarray(fb.mdatContentStart, fb.mdatEnd)
       );
     }
+    function tableRaw(trak, type) {
+      const n = path(trak, ['mdia', 'minf', 'stbl', type]);
+      return n ? n.raw : null;
+    }
+    function spansInsideMdat(f, spans) {
+      for (const s of spans) {
+        if (s[1] < 0 || s[0] < f.mdatContentStart || s[0] + s[1] > f.mdatEnd) return false;
+      }
+      return true;
+    }
+    function spansDisjoint(spansLists) {
+      const ranges = [];
+      for (const spans of spansLists) {
+        for (const s of spans) if (s[1] > 0) ranges.push([s[0], s[0] + s[1]]);
+      }
+      ranges.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+      let prevEnd = -1;
+      for (const [start, end] of ranges) {
+        if (start < prevEnd) return false;
+        if (end > prevEnd) prevEnd = end;
+      }
+      return true;
+    }
 
     try {
       const fa = parseFile(a), fb = parseFile(b);
       if (!fa || !fb) return fail('unreadable');
-      // Required boxes: ftyp keeps its brand, the output still has an mvhd.
       if (fa.ftypType !== fb.ftypType) return fail('structure');
       if (!child(fb.moov, 'mvhd')) return fail('structure');
 
       const traksA = tracks(fa.moov), traksB = tracks(fb.moov);
       if (traksA.length !== traksB.length) return fail('structure');
       for (let i = 0; i < traksA.length; i++) {
-        if (handlerOf(traksA[i]) !== handlerOf(traksB[i])) return fail('structure');
-        // No sample table is rewritten besides the chunk-offset one: stsz/stsc
-        // must come through byte-identical.
-        for (const t of ['stsz', 'stsc']) {
-          const x = path(traksA[i], ['mdia', 'minf', 'stbl', t]);
-          const y = path(traksB[i], ['mdia', 'minf', 'stbl', t]);
-          if (!!x !== !!y) return fail('structure');
-          if (x && !sameBytes(x.raw, y.raw)) return fail('structure');
+        const handler = handlerOf(traksA[i]);
+        if (handler !== handlerOf(traksB[i])) return fail('structure');
+        for (const t of ['stsz', 'stts', 'ctts', 'stss']) {
+          if (!sameOptionalBytes(tableRaw(traksA[i], t), tableRaw(traksB[i], t))) return fail('structure');
+        }
+        const stsdA = tableRaw(traksA[i], 'stsd');
+        const stsdB = tableRaw(traksB[i], 'stsd');
+        if (!stsdA || !stsdB) {
+          if (!!stsdA !== !!stsdB) return fail('structure');
+        } else if (handler === 'vide') {
+          if (!sameBytes(stripAmveStsd(stsdA), stripAmveStsd(stsdB))) return fail('structure');
+        } else if (!sameBytes(stsdA, stsdB)) {
+          return fail('structure');
         }
       }
-      if (!offsetsShiftedBy(traksA, traksB, fb.mdatContentStart - fa.mdatContentStart)) return fail('structure');
 
       const videoA = traksA.find(t => handlerOf(t) === 'vide');
       const videoB = traksB.find(t => handlerOf(t) === 'vide');
@@ -691,27 +1095,32 @@ const MacengFastStartEngine = (function () {
 
       if (!!videoA !== !!videoB || !!audioA !== !!audioB) return fail('structure');
 
-      // No audio track: the engine must leave every media byte alone, so the
-      // whole mdat payload is compared directly (no sample tables needed).
-      if (!audioA) return sameMediaPayload(fa, fb) ? { ok: true } : fail('media');
+      // Without audio the layout is never rebuilt, so every chunk offset must
+      // still be a constant shift and the mdat payload must match verbatim.
+      if (!audioA) {
+        if (!offsetsShiftedBy(traksA, traksB, fb.mdatContentStart - fa.mdatContentStart)) return fail('structure');
+        return sameMediaPayload(fa, fb) ? { ok: true } : fail('media');
+      }
 
+      const spanLists = [];
       if (videoA) {
         const videoSpansA = spansOf(videoA);
         const videoSpansB = spansOf(videoB);
-        // A parseable track without a complete stsz/stsc/stco set cannot be
-        // sample-compared: report it as such instead of a generic mismatch.
         if (!videoSpansA || !videoSpansB) return fail('tables');
         if (videoSpansA.length !== videoSpansB.length) return fail('structure');
+        if (!spansInsideMdat(fb, videoSpansB)) return fail('structure');
         for (let i = 0; i < videoSpansA.length; i++) {
           if (!sameSpan(fa, fb, videoSpansA[i], videoSpansB[i])) return fail('media');
         }
+        spanLists.push(videoSpansB);
       }
 
       const audioSpansA = spansOf(audioA);
       const audioSpansB = spansOf(audioB);
       if (!audioSpansA || !audioSpansB) return fail('tables');
       if (audioSpansA.length !== audioSpansB.length) return fail('structure');
-      // Only the trailing filler samples may differ.
+      if (!spansInsideMdat(fb, audioSpansB)) return fail('structure');
+      if (!spansDisjoint(spanLists.concat([audioSpansB]))) return fail('structure');
       const tailStart = Math.max(0, audioSpansA.length - AUDIO_TAIL_SAMPLE_COUNT);
       for (let i = 0; i < tailStart; i++) {
         if (!sameSpan(fa, fb, audioSpansA[i], audioSpansB[i])) return fail('media');
@@ -727,7 +1136,7 @@ const MacengFastStartEngine = (function () {
     return verifyDetailed(originalInput, outputInput).ok;
   }
 
-  return { patchContainer, verifyUntouched, verifyDetailed };
+  return { patchContainer, verifyUntouched, verifyDetailed, extractAmve };
 })();
 
 window.MacengFastStart = MacengFastStartEngine;
@@ -770,24 +1179,25 @@ window.MacengFastStart = MacengFastStartEngine;
   };
   const tooLarge = (input) => declaredSize(input) > MAX_BYTES;
   const isEmpty = (input) => declaredSize(input) === 0;
-  function processAndReport(input) {
+  function processAndReport(input, opts) {
     // Both checks read the descriptor only, before any conversion or copy.
     if (isEmpty(input)) throw new Error(EMPTY);
     if (tooLarge(input)) throw new Error(TOO_LARGE);
     const u8 = toU8(input);
     if (!u8.length) throw new Error(EMPTY);
-    const res = E.patchContainer(u8);
+    const res = E.patchContainer(u8, opts);
     const check = E.verifyDetailed(u8, res.bytes);
     if (!check.ok) throw new Error(VERIFY_MSG[check.reason] || VERIFY_GENERIC);
     return res;
   }
   g.MacengMp4Patcher = {
-    version: '1.11.0',
+    version: '1.13.0',
     engine: 'UploadMacengMethod',
     processAndReport,
     // Internal helpers, exposed for the regression suite (tools/test-patcher.mjs).
     _verify: E.verifyUntouched,
     _verifyDetailed: E.verifyDetailed,
+    extractAmve: (b) => E.extractAmve(toU8(b)),
     _toU8: toU8,
     _tooLarge: tooLarge,
     patchWithReport: processAndReport,

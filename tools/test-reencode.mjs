@@ -15,7 +15,7 @@ const EXT_ORIGIN = 'chrome-extension://maceng';
 const results = [];
 const record = (id, ok, detail) => results.push({ id, ok: !!ok, detail: detail || '' });
 
-function setup({ host, noDocument = false, noRuntime = false, noLoad = false } = {}) {
+function setup({ host, noDocument = false, noRuntime = false, noLoad = false, hardware = null } = {}) {
   const frames = [];
   const winListeners = {};
   class FakeIframe {
@@ -64,6 +64,7 @@ function setup({ host, noDocument = false, noRuntime = false, noLoad = false } =
     addEventListener: (type, fn) => { (winListeners[type] = winListeners[type] || []).push(fn); },
   };
   sandbox.globalThis = sandbox;
+  if (hardware) sandbox.MacengWebCodecs = hardware;
   vm.createContext(sandbox);
   vm.runInContext(SRC, sandbox, { filename: 'src/reencode.js' });
   const mkFtyp = (n = 32) => vm.runInContext(
@@ -258,6 +259,104 @@ async function run() {
       t.R.looksLikeMp4(t.mkFtyp(16)) === true && t.R.looksLikeMp4(t.mkBuf(16).buffer) === false
       && t.R.looksLikeMp4(null) === false && t.R.looksLikeMp4(t.mkFtyp(8)) === false,
       'ftyp=' + t.R.looksLikeMp4(t.mkFtyp(16)) + ' zeros=' + t.R.looksLikeMp4(t.mkBuf(16).buffer));
+  }
+  {
+    const t = setup();
+    const has = (args, flag, val) => {
+      const i = args.indexOf(flag);
+      return i >= 0 && (val === undefined || args[i + 1] === val);
+    };
+    const base = { w: 1080, h: 1920, fps: 30, fpsNum: 30, fpsDen: 1, bitrate: 5000000, hdrMode: 'sdr' };
+    const a = t.R.buildArgs(base, 'auto');
+    record('14-args-auto',
+      typeof t.R.buildArgs === 'function'
+      && has(a, '-i', '__INPUT__') && has(a, '-c:v', 'libx264') && has(a, '-preset', 'veryfast')
+      && has(a, '-profile:v', 'high') && has(a, '-b:v', '4385k') && has(a, '-r', '30/1')
+      && has(a, '-color_trc', 'bt709') && has(a, '-movflags', '+faststart')
+      && has(a, '-y', '__OUTPUT__') && a.some((x) => x.startsWith('scale=')),
+      'args=' + JSON.stringify(a));
+    const hq = t.R.buildArgs({ ...base, bitrate: 2000000 }, 'hq');
+    record('15-args-hq-floor', has(hq, '-b:v', '6000k'), 'b:v=' + (hq[hq.indexOf('-b:v') + 1] || ''));
+    const hdr = t.R.buildArgs({ ...base, hdrMode: 'hlg', fps: 120 }, 'auto');
+    record('16-args-hdr-fps-cap',
+      has(hdr, '-color_trc', 'arib-std-b67') && has(hdr, '-color_primaries', 'bt2020')
+      && hdr.includes('60000/1001') && has(hdr, '-x264-params', 'colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc'),
+      'r=' + (hdr[hdr.indexOf('-r') + 1] || '') + ' trc=' + (hdr[hdr.indexOf('-color_trc') + 1] || ''));
+    const pq = t.R.buildArgs({ ...base, hdrMode: 'pq' }, 'auto');
+    record('17-args-hdr-pq', has(pq, '-color_trc', 'smpte2084'), 'trc=' + (pq[pq.indexOf('-color_trc') + 1] || ''));
+    const noMeta = t.R.buildArgs(null, 'auto');
+    record('18-args-empty-meta', has(noMeta, '-crf', '20') && !noMeta.includes('-r'), 'args=' + JSON.stringify(noMeta));
+    const noBitrateHq = t.R.buildArgs({}, 'hq');
+    record('19-args-hq-default-bitrate', has(noBitrateHq, '-b:v', '10000k'), 'b:v=' + (noBitrateHq[noBitrateHq.indexOf('-b:v') + 1] || ''));
+    const dv = t.R.buildArgs({ ...base, hdrMode: 'dv' }, 'auto');
+    record('20-args-dv-no-color-tags', !dv.includes('-color_primaries'), 'args=' + JSON.stringify(dv.slice(dv.indexOf('-c:v'), dv.indexOf('-c:a'))));
+  }
+  {
+    let sent = null;
+    const t = setup({
+      host: (frame, msg) => {
+        if (msg.type !== 'run') return;
+        sent = msg;
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) });
+      },
+    });
+    await t.R.run(t.mkBuf(16), { meta: { fps: 30, fpsNum: 30, fpsDen: 1, bitrate: 1000000 }, mode: 'hq' });
+    record('21-run-sends-args',
+      !!sent && Array.isArray(sent.args) && sent.args.includes('__INPUT__') && sent.args.includes('__OUTPUT__')
+      && sent.args.includes('-b:v') && sent.args[sent.args.indexOf('-b:v') + 1] === '6000k',
+      'args=' + JSON.stringify(sent && sent.args));
+  }
+  {
+    // hardware path resolves without creating the FFmpeg iframe
+    let hwOpts = null;
+    const t = setup({
+      hardware: {
+        isSupported: () => true,
+        prefersHardware: () => true,
+        encode: async (bytes, opts) => {
+          hwOpts = { len: bytes.byteLength, opts };
+          return t.mkFtyp(48);
+        },
+      },
+    });
+    const out = await t.R.run(t.mkBuf(20, 2), { meta: { bitrate: 1000000 }, mode: 'hq', onProgress: () => {} });
+    record('22-hardware-path-no-iframe',
+      t.frames.length === 0 && out.length === 48 && out[4] === 0x66
+      && !!hwOpts && hwOpts.len === 20 && hwOpts.opts.mode === 'hq' && hwOpts.opts.meta.bitrate === 1000000,
+      'frames=' + t.frames.length + ' out=' + (out && out.length));
+  }
+  {
+    // hardware failure falls back to FFmpeg iframe
+    let sent = null;
+    const t = setup({
+      hardware: {
+        isSupported: () => true,
+        prefersHardware: () => true,
+        encode: async () => { throw new Error('no hw'); },
+      },
+      host: (frame, msg) => {
+        if (msg.type !== 'run') return;
+        sent = msg;
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) });
+      },
+    });
+    const out = await t.R.run(t.mkBuf(16));
+    record('23-hardware-failure-falls-back',
+      !!sent && t.frames.length === 1 && out.length === 32 && out[4] === 0x66,
+      'frames=' + t.frames.length + ' sent=' + !!sent + ' out=' + (out && out.length));
+  }
+  {
+    // explicit preferHardware:false keeps FFmpeg even when hardware is available
+    let frames = 0;
+    const t = setup({
+      hardware: { isSupported: () => true, prefersHardware: () => true, encode: async () => t.mkFtyp(48) },
+      host: (frame, msg) => {
+        frames++;
+        if (msg.type === 'run') t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) });
+      },
+    });
+    const out = await t.R.run(t.mkBuf(16), { preferHardware: false });
+    record('24-prefer-hardware-false', frames === 1 && out.length === 32, 'frames=' + frames + ' out=' + out.length);
   }
 }
 

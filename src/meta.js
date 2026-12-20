@@ -7,6 +7,12 @@
   const LARGE_FILE = 512 * 1024 * 1024;
   const FRAG_TYPES = ['moof', 'sidx', 'mfra'];
 
+  function gcd(a, b) {
+    let x = Math.abs(a), y = Math.abs(b);
+    while (y) { const t = x % y; x = y; y = t; }
+    return x || 1;
+  }
+
   function reader(bytes) {
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const t4 = (o) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
@@ -75,7 +81,7 @@
       const hdlr = find(mdia, 'hdlr');
       if (!hdlr || t4(hdlr.s + 8) !== 'vide') continue;
 
-      const out = { container, w: null, h: null, fps: 0, bitrate: 0, codecKey: '', codec: '-' };
+      const out = { container, w: null, h: null, fps: 0, fpsNum: 0, fpsDen: 0, rotation: 0, bitrate: 0, codecKey: '', codec: '-' };
 
       const mdhd = find(mdia, 'mdhd');
       let ts = 0, dur = 0;
@@ -112,12 +118,19 @@
         else out.codec = type.trim();
       }
 
-      // rotation: swap w/h for portrait-rotated phone clips
+      // Display rotation from the tkhd transform; 90/270 swaps stored w/h.
       const tkhd = find(trak, 'tkhd');
       if (tkhd) {
         const mo = tkhd.s + (bytes[tkhd.s] === 1 ? 52 : 40);
+        const a = dv.getInt32(mo);
         const b = dv.getInt32(mo + 4);
-        if (out.w != null && Math.abs(b) === 0x10000) { const x = out.w; out.w = out.h; out.h = x; }
+        const d = dv.getInt32(mo + 16);
+        let rot = 0;
+        if (a === 0 && d === 0) rot = b > 0 ? 90 : b < 0 ? 270 : 0;
+        else if (a < 0 && d < 0) rot = 180;
+        else if (Math.abs(b) === 0x10000) rot = b > 0 ? 90 : 270;
+        out.rotation = rot;
+        if (out.w != null && (rot === 90 || rot === 270)) { const x = out.w; out.w = out.h; out.h = x; }
       }
 
       const stts = find(stbl, 'stts');
@@ -125,7 +138,12 @@
         const n = dv.getUint32(stts.s + 4);
         let cnt = 0, tot = 0;
         for (let i = 0; i < n; i++) { const c = dv.getUint32(stts.s + 8 + i * 8), d = dv.getUint32(stts.s + 12 + i * 8); cnt += c; tot += c * d; }
-        if (tot) out.fps = cnt * ts / tot;
+        if (tot) {
+          out.fps = cnt * ts / tot;
+          const g = gcd(cnt * ts, tot);
+          out.fpsNum = Math.round(cnt * ts / g);
+          out.fpsDen = Math.round(tot / g);
+        }
       }
 
       const stsz = find(stbl, 'stsz');
@@ -245,7 +263,7 @@
   // HEVC Main10 without explicit transfer -> 'unknown', otherwise 'SDR'.
   function scanTracks(rd, bytes, moov) {
     const { dv, t4, boxes, find } = rd;
-    let hasAudio = false, hdr = 'SDR', hdrDone = false;
+    let hasAudio = false, hdr = 'SDR', hdrMode = 'sdr', hdrDone = false;
     for (const trak of boxes(moov.s, moov.e)) {
       if (trak.t !== 'trak') continue;
       const mdia = find(trak, 'mdia');
@@ -271,16 +289,16 @@
         const tc = dv.getUint16(colr.s + 6);
         nclx = tc === 16 ? 1 : tc === 18 ? 2 : 3;
       }
-      if (dovi) hdr = 'Dolby Vision';
-      else if (nclx === 1) hdr = 'HDR10';
-      else if (nclx === 2) hdr = 'HLG';
-      else if (nclx === 3) hdr = 'SDR';
-      else if (mastering) hdr = 'HDR10';
-      else if (main10) hdr = 'unknown';
-      else hdr = 'SDR';
+      if (dovi) { hdr = 'Dolby Vision'; hdrMode = 'dv'; }
+      else if (nclx === 1) { hdr = 'HDR10'; hdrMode = 'pq'; }
+      else if (nclx === 2) { hdr = 'HLG'; hdrMode = 'hlg'; }
+      else if (nclx === 3) { hdr = 'SDR'; hdrMode = 'sdr'; }
+      else if (mastering) { hdr = 'HDR10'; hdrMode = 'pq'; }
+      else if (main10) { hdr = 'unknown'; hdrMode = 'unknown'; }
+      else { hdr = 'SDR'; hdrMode = 'sdr'; }
       hdrDone = true;
     }
-    return { hasAudio, hdr };
+    return { hasAudio, hdr, hdrMode };
   }
 
   function analyze(bytes) {
@@ -296,7 +314,7 @@
     if (moov) for (const b of boxes(moov.s, moov.e)) moovChildren.push({ type: b.t, offset: b.o, size: b.size });
 
     const tags = moov ? extractTags(rd, bytes, moov) : [];
-    let tracks = { hasAudio: false, hdr: 'SDR' };
+    let tracks = { hasAudio: false, hdr: 'SDR', hdrMode: 'sdr' };
     if (moov) { try { tracks = scanTracks(rd, bytes, moov); } catch (_) {} }
 
     const warnings = [];
@@ -317,6 +335,8 @@
     return {
       ...base,
       hdr: tracks.hdr,
+      hdrMode: tracks.hdrMode,
+      hasAudio: tracks.hasAudio,
       atoms,
       moovChildren,
       tags,

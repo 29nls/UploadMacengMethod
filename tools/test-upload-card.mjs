@@ -414,7 +414,7 @@ function fileList(files) {
 // ---------------------------------------------------------------------------
 // sandbox
 // ---------------------------------------------------------------------------
-function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta } = {}) {
+function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode } = {}) {
   doc = new Doc();
   win = new ElementNode('#window');
   const changedListeners = [];
@@ -426,7 +426,7 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta } = {})
     location: { origin: 'https://www.tiktok.com', href: 'https://www.tiktok.com/tiktokstudio/upload' },
     chrome: {
       storage: {
-        local: { get: (_d, cb) => setTimeout(() => cb({ macengLang: lang, macengPatcher: true }), 0) },
+        local: { get: (_d, cb) => setTimeout(() => cb({ macengLang: lang, macengPatcher: true, macengMode: mode || 'auto' }), 0) },
         onChanged: { addListener: (fn) => changedListeners.push(fn) },
       },
       runtime: {
@@ -1016,7 +1016,7 @@ async function run() {
   // A fake MacengReencode (the content script's real worker is covered by
   // tools/test-reencode.mjs + the Chromium run). The page observer records
   // what the card hands to the input after the claim.
-  async function fallbackCase(id, label, { patcher, reencode }, expect) {
+  async function fallbackCase(id, label, { patcher, reencode, mode }, expect) {
     let patchCalls = 0;
     let runCalls = 0;
     const R = Object.assign({}, reencode, {
@@ -1025,6 +1025,7 @@ async function run() {
     load({
       patcher: (bytes) => { patchCalls++; return patcher(bytes, patchCalls); },
       reencode: R,
+      mode,
     });
     const seen = [];
     let active = true;
@@ -1160,6 +1161,79 @@ async function run() {
       ({ patchCalls, runCalls, seen, state, delivered }) =>
         patchCalls === 1 && runCalls === 0 && runs === 0 && seen.length === 2
         && delivered[0].firstByte === 1 && state === 'done');
+  }
+  {
+    // auto fallback passes source metadata and mode to the encoder
+    const R = stubReencode((bytes) => {
+      const out = new Uint8Array(bytes.length);
+      out.set(bytes);
+      out[0] = 7;
+      return out;
+    });
+    await fallbackCase('6-fallback-meta-passed',
+      'auto fallback passes meta and mode auto to the encoder',
+      {
+        patcher: (bytes, n) => {
+          if (n === 1) throw new Error('UploadMacengMethod FastStart: fragmented MP4 tidak didukung.');
+          return { bytes };
+        },
+        reencode: R,
+      },
+      ({ patchCalls, runCalls, state }) => {
+        const o = stubReencode.lastOpts || {};
+        return patchCalls === 2 && runCalls === 1 && state === 'done'
+          && o.mode === 'auto' && !!o.meta && o.meta.w === 1080 && o.meta.h === 1920 && typeof o.onProgress === 'function';
+      });
+  }
+  {
+    // HQ mode always re-encodes first, then patches the new container
+    const R = stubReencode((bytes) => {
+      const out = new Uint8Array(bytes.length);
+      out.set(bytes);
+      out[0] = 7;
+      return out;
+    });
+    await fallbackCase('6-mode-hq-encodes-first',
+      'HQ mode re-encodes first and patches the encoded output',
+      {
+        mode: 'hq',
+        patcher: (bytes) => ({ bytes }),
+        reencode: R,
+      },
+      ({ patchCalls, runCalls, seen, state, delivered }) => {
+        const o = stubReencode.lastOpts || {};
+        return patchCalls === 1 && runCalls === 1 && o.mode === 'hq'
+          && seen.length === 2 && delivered.length === 1 && delivered[0].firstByte === 7
+          && state === 'done';
+      });
+  }
+  {
+    // HQ mode falls back to FastStart when the encoder fails
+    const R = stubReencode(() => { throw new Error('Encode ulang gagal. Re-encode failed.'); });
+    await fallbackCase('6-mode-hq-fallback-patch',
+      'HQ mode falls back to FastStart patch when re-encode fails',
+      {
+        mode: 'hq',
+        patcher: (bytes) => ({ bytes: new Uint8Array([1, ...bytes.slice(1)]) }),
+        reencode: R,
+      },
+      ({ patchCalls, runCalls, seen, state, delivered }) =>
+        patchCalls === 1 && runCalls === 1 && seen.length === 2
+        && delivered.length === 1 && delivered[0].firstByte === 1 && state === 'done');
+  }
+  {
+    // HQ mode fails closed when both re-encode and FastStart fail
+    const R = stubReencode(() => { throw new Error('Encode ulang gagal. Re-encode failed.'); });
+    await fallbackCase('6-mode-hq-both-fail',
+      'HQ mode fails closed when re-encode and FastStart both fail',
+      {
+        mode: 'hq',
+        patcher: () => { throw new Error('UploadMacengMethod FastStart: fragmented MP4 tidak didukung.'); },
+        reencode: R,
+      },
+      ({ patchCalls, runCalls, seen, state, held }) =>
+        patchCalls === 1 && runCalls === 1 && seen.length === 0
+        && held.length === 0 && state === 'failed');
   }
 
   // ---- 7. atom/metadata analysis panel --------------------------------

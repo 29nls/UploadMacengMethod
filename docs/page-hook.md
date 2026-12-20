@@ -7,9 +7,10 @@ Review of the MAIN-world page hook shipped by the UploadMacengMethod MV3 extensi
 | Runs in | `MAIN` world, `document_start`, `all_frames: true`, match `https://*.tiktok.com/*` (per `variants/*/manifest.json`) |
 | Ships as | `src/page-hook.js` → copied verbatim into `GENERAL/` and `iOS/` by `tools/build.mjs`; regenerate both with that command after editing this file |
 | Original shipped build (fixture) | `tools/fixtures/page-hook.obfuscated.js`: 15,127 bytes (15,123 UTF-16 units, two `✦`), one line, obfuscated, `sha256:509f3514…`; never shipped |
-| Readable source (shipped) | `src/page-hook.js`: 14539 bytes, 404 lines, `sha256:7df496d9…` |
+| Readable source (shipped) | `src/page-hook.js`: 20403 bytes, 559 lines, `sha256:fd459167…` |
 | Options bridge (isolated world) | `src/sign-setting.js`: 1334 bytes, 37 lines, `sha256:47908ab8…`; reads `chrome.storage.local.macengSign` (default `false`) and publishes it via `document.documentElement.dataset.macengSign` and `window.postMessage({ source: 'MACENG_SIGN_SETTING', enabled }, '*')` |
-| Equivalence oracle | `tools/test-page-hook.mjs`: 11 equivalence cases + 1 `shipped-handle` check + 4 shipped-only mitigation cases (`default OFF`, `enable -> disable -> enable`, `malformed config ignored`, `dataset macengSign=1`). Default run hard-pins `tools/fixtures/page-hook.obfuscated.js` (sha256 prefix `509f3514`, 15,127 bytes) as the **original** side and compares it against the shipped `src/page-hook.js`. The frozen fixture still performs the removed account lookup; lookup fetch calls are stripped and fetch sequence numbers renumbered before comparing, and fixture search plans return no match so both sides keep `user_id: '0'`. postMessage `source` is canonicalised; shipped signature prefix/regex and handle are mapped back to the fixture values; the shipped hook is enabled before each equivalence case with a `MACENG_SIGN_SETTING` message |
+| Normalize bridge (isolated world) | `src/normalize-setting.js`: 1379 bytes, 38 lines, `sha256:ec8e96aa…`; reads `chrome.storage.local.macengNormalize` (default `false`) and publishes it via `document.documentElement.dataset.macengNormalize` and `window.postMessage({ source: 'MACENG_NORMALIZE_SETTING', enabled }, '*')` |
+| Equivalence oracle | `tools/test-page-hook.mjs`: 11 equivalence cases + 1 `shipped-handle` check + 8 shipped-only mitigation cases (`default OFF`, `enable -> disable -> enable`, `malformed config ignored`, `dataset macengSign=1`, `normalize OFF`, `normalize ON -> OFF`, `dataset macengNormalize=1`, `sign + normalize`). Default run hard-pins `tools/fixtures/page-hook.obfuscated.js` (sha256 prefix `509f3514`, 15,127 bytes) as the **original** side and compares it against the shipped `src/page-hook.js`. The frozen fixture still performs the removed account lookup; lookup fetch calls are stripped and fetch sequence numbers renumbered before comparing, and fixture search plans return no match so both sides keep `user_id: '0'`. postMessage `source` is canonicalised; shipped signature prefix/regex and handle are mapped back to the fixture values; the shipped hook is enabled before each equivalence case with a `MACENG_SIGN_SETTING` message |
 
 > **Branding delta (v1.5.0).** The frozen fixture encodes the pre-rebrand identifiers
 > `HIDZZ_PAGE_HOOK` and `__hidzzUrl` (visible in the decoded table in §1). The shipped
@@ -55,6 +56,17 @@ Review of the MAIN-world page hook shipped by the UploadMacengMethod MV3 extensi
 > running each equivalence case so the enabled transcripts still match the
 > always-on fixture; the shipped-only cases prove the default-off and toggle
 > behaviour.
+
+> **Payload normalization (v1.12.0, opt-in).** `src/page-hook.js` can also normalize
+> TikTok publish payloads when `chrome.storage.local.macengNormalize` is enabled
+> (default `false`): it removes `draft`, `canvas_config`, and `vedit_segment_info`,
+> forces `post_type: 3` and `enter_post_page_from: 1`, derives
+> `music_info.music_id_string` from `music_info.id`, keeps saved sounds as tag-only
+> metadata (`tiktok_snap_shot_lite_params` removed, `application: 1`), and sets
+> `has_original_audio: 1` when no external music is present. It is independent of
+> caption signing (`macengSign`); either feature alone installs the hooks. When both
+> are off the payload is untouched. The shipped-only cases 17-20 cover off, on/off
+> toggle, the dataset fallback, and combined sign+normalize behaviour.
 
 The original shipped build was a string-array obfuscation: a 98-entry string table, an index
 decoder (`a0_0x3656`) called through 25 aliases, a rotation IIFE that reorders the
@@ -236,7 +248,7 @@ the salts. No URLs other than the two search endpoints exist anywhere in the fil
 
 ## 2. Entry contract and guards
 
-`src/page-hook.js:17-18`
+`src/page-hook.js:29-30`
 
 ```js
 if (window['__MACENG_PAGE_HOOK__']) return;
@@ -250,40 +262,45 @@ creates.
 
 ### Opt-in gate (v1.8.0)
 
-`src/page-hook.js:427-456` plus `:41-47, :404-425`
+`src/page-hook.js:502-537` plus `:538-558`
 
 - The hook is **off by default**. While off: `window.fetch` and
   `XMLHttpRequest.prototype.open`/`.send` are the originals (untouched functions), no
   account lookup runs, no publish payload is touched, and no `MACENG_PAGE_HOOK` message
   (neither `HOOK_READY` nor `PUBLISH_PROCESSED`) is emitted. The file still sets the
-  `__MACENG_PAGE_HOOK__` guard, registers a `window` `message` listener and reads one
-  DOM attribute.
-- Setting source (bridge in `src/sign-setting.js`, isolated world):
+  `__MACENG_PAGE_HOOK__` guard, registers a `window` `message` listener and reads two
+  DOM attributes (`dataset.macengSign` and `dataset.macengNormalize`).
+- Setting sources (bridges `src/sign-setting.js` and `src/normalize-setting.js`, isolated world):
   - `document.documentElement.dataset.macengSign` is `'1'` when enabled, `'0'` (or
-    absent) when disabled; read once at startup (`:435-441`);
+    absent) when disabled; read once at startup (`:522-528`);
+  - `document.documentElement.dataset.macengNormalize` is read the same way
+    (`:530-536`);
   - `window.postMessage({ source: 'MACENG_SIGN_SETTING', enabled: boolean }, '*')`
-    is listened for with `event.source === window`; malformed messages (wrong
-    `source`, non-boolean `enabled`, non-object data) are ignored and leave the
-    current state unchanged (`:443-454`).
+    and `{ source: 'MACENG_NORMALIZE_SETTING', enabled: boolean }` are listened for
+    with `event.source === window`; malformed messages (wrong `source`, non-boolean
+    `enabled`, non-object data) are ignored and leave the current state unchanged
+    (`:538-555`).
 - Enabling (`activate`): installs the fetch wrapper (`installFetchHook`) and the XHR
   wrappers (`installXhrHook`), and posts `HOOK_READY`. Idempotent while already
   enabled. **No account lookup or search request is made** (removed in v1.9.0).
 - Disabling (`deactivate`): restores the captured original `window.fetch` and
   `XMLHttpRequest.prototype.open`/`.send`; an in-flight fetch wrapper skips
-  processing when it observes `signEnabled === false`. Re-enabling reinstalls cleanly
+  processing when it observes that both `signEnabled` and `normalizeEnabled` are
+  false. Re-enabling reinstalls cleanly
   (no double wrapping).
 - `src/sign-setting.js` reads `chrome.storage.local.get({ macengSign: false })` and
-  re-publishes on `chrome.storage.onChanged` for area `local` key `macengSign`, so
-  toggling in the options UI applies live to open TikTok tabs.
-- The page can spoof the `MACENG_SIGN_SETTING` message (or the dataset attribute);
-  the only effect is toggling this opt-in caption-signing setting for the user's own
-  session.
+  re-publishes on `chrome.storage.onChanged` for area `local` key `macengSign`;
+  `src/normalize-setting.js` does the same for `macengNormalize`, so toggling in the
+  options UI applies live to open TikTok tabs.
+- The page can spoof the `MACENG_SIGN_SETTING` / `MACENG_NORMALIZE_SETTING` messages
+  (or the dataset attributes); the only effect is toggling these opt-in settings for
+  the user's own session.
 
 ---
 
 ## 3. The hardcoded account
 
-`src/page-hook.js:22`
+`src/page-hook.js:34`
 
 ```js
 const accounts = [{ handle: 'maceng.3gp', uid: '0' }];
@@ -344,7 +361,7 @@ fetch records before comparison.**
 
 ## 5. Caption grammar
 
-`src/page-hook.js:32-38, 103-112`
+`src/page-hook.js:35-41, 64-72`
 
 - `SIGNATURE_PREFIX = '✦ UploadMacengMethod '` (21 UTF-16 code units, trailing space).
 - `signatureText() = '✦ UploadMacengMethod ' + accounts.map(a => '@' + handle).join(' ')`,
@@ -374,7 +391,7 @@ while the other entities are not.
 
 ## 6. Payload classification
 
-`src/page-hook.js:198-217`
+`src/page-hook.js:157-176`
 
 ```js
 function isPublishUrl(url) {
@@ -394,7 +411,7 @@ function isPublishUrl(url) {
   behaviour, not a review artefact.
 - The final regex is case-insensitive and unanchored, so `/any/publish/x` matches.
 
-`looksLikePublishPayload(body)` (`:205-217`) accepts any object (not null) that has a
+`looksLikePublishPayload(body)` (`:164-176`) accepts any object (not null) that has a
 truthy or array-valued one of: `single_post_req_list` (array), `post_items` (array),
 `item_list` (array), `post_common_info`, `item_common_info`, `publish_info`,
 `item_info`. Scalar truthy values are accepted for the non-array keys. Arrays and
@@ -409,7 +426,7 @@ stripped before re-adding).
 
 ## 7. Payload mutation rules (exact)
 
-`src/page-hook.js:241-272`
+`src/page-hook.js:324-355`
 
 ### Branch A: `single_post_req_list` is an array
 
@@ -485,7 +502,7 @@ oracle pins it (case 2 keeps the top-level entry untouched).
 
 ## 8. Dead code that ships
 
-`src/page-hook.js:36, 221-239, 277`
+`src/page-hook.js:38, 302-321, 357-363`
 
 `STRIP_DRAFT_FIELDS` is `false` (`![]` in the shipped source) and is never assigned
 again. The block it guards would, if enabled:
@@ -507,12 +524,12 @@ untouched.
 
 ### 9.1 `window.fetch`
 
-`src/page-hook.js:310-351`
+`src/page-hook.js:396-431`
 
-- Installed by `installFetchHook()` only while the setting is enabled (default OFF
-  installs nothing); `uninstallFetchHook()` (`:353-359`) restores the captured original
-  on disable. An in-flight wrapper call forwards untouched when it sees the setting was
-  disabled (`:315, :324`).
+- Installed by `installFetchHook()` while `macengSign` or `macengNormalize` is enabled (default OFF
+  installs nothing); `uninstallFetchHook()` (`:434-441`) restores the captured original
+  on disable. An in-flight wrapper call forwards untouched when it sees both settings
+  disabled (`:401, :408`).
 - Installed only if `typeof window.fetch === 'function'` (otherwise silently skipped).
 - The wrapper is `async function (input, init = {})`.
 - `url = typeof input === 'string' ? input : input?.url || ''`.
@@ -535,9 +552,9 @@ hook ran, the hook is bypassed.
 
 ### 9.2 `XMLHttpRequest.prototype.open` / `.send`
 
-`src/page-hook.js:363-391`
+`src/page-hook.js:444-481`
 
-- Installed by `installXhrHook()` only while enabled; `uninstallXhrHook()` (`:393-400`)
+- Installed by `installXhrHook()` while either setting is enabled; `uninstallXhrHook()` (`:474-481`)
   restores the captured originals on disable.
 - Installed only if `window.XMLHttpRequest?.prototype` is truthy.
 - `open(method, url)` stores `this.__macengUrl = url` and calls the original with
@@ -557,7 +574,7 @@ hook ran, the hook is bypassed.
 
 ### 9.3 `postMessage`
 
-`src/page-hook.js:293-306, 415`
+`src/page-hook.js:379-392, 485-493`
 
 Two message types, both `window.postMessage(payload, '*')`, i.e. posted to the page's
 own window:
@@ -635,11 +652,12 @@ extension runs in, for every logged-in user, on every frame:
    the reviewer is accepting the dormant code, not its effect.
 10. **Single-install marker on `window`.** `window.__MACENG_PAGE_HOOK__` is set and
     readable by page scripts; anyone who sets it first disables the hook silently.
-11. **Nothing else.** The only DOM read is `document.documentElement.dataset.macengSign`
-    at startup; the only listener is a `window` `message` listener for
-    `MACENG_SIGN_SETTING` (whose `event.source === window` is checked; the page can
-    spoof it). No storage access, no `eval`/`Function`, no dynamic import, no
-    additional endpoints, no cookie parsing, no key capture, no other globals.
+11. **Nothing else.** The only DOM reads are `document.documentElement.dataset.macengSign`
+    and `dataset.macengNormalize` at startup; the only listener is a `window` `message`
+    listener for `MACENG_SIGN_SETTING` and `MACENG_NORMALIZE_SETTING` (whose
+    `event.source === window` is checked; the page can spoof them). No storage access,
+    no `eval`/`Function`, no dynamic import, no additional endpoints, no cookie parsing,
+    no key capture, no other globals.
 
 If any of 1–10 is not acceptable product behaviour, the hook must change; the
 obfuscation is not hiding anything beyond this list. The oracle proves the shipped
@@ -654,7 +672,7 @@ behaviour above is *desirable*. That is the finding.
 
 ### 12.1 `postMessage` target should be `location.origin`
 
-`src/page-hook.js:293-306` (emit) and `:415` (HOOK_READY):
+`src/page-hook.js:379-392` (emit) and `:485-493` (HOOK_READY):
 
 ```diff
 -        '*'
@@ -675,7 +693,7 @@ because the oracle compares the target string.
 
 ### 12.2 The fetch wrapper forwards an undefined receiver
 
-`src/page-hook.js:349`:
+`src/page-hook.js:430`:
 
 ```diff
 -      return originalFetch['call'](this, request, options);
@@ -700,7 +718,7 @@ changes.
 ## 13. Verification
 
 ```bash
-node tools/test-page-hook.mjs          # exit 0 = 11 equivalence + shipped-handle + 4 shipped-only cases pass
+node tools/test-page-hook.mjs          # exit 0 = 11 equivalence + shipped-handle + 8 shipped-only cases pass
 node tools/test-page-hook.mjs --verbose
 node --check src/page-hook.js
 ```
@@ -755,8 +773,12 @@ Corpus:
 | 14 | `shipped enable -> disable -> enable` | enable signs and issues zero account searches; disable restores originals and publish stays untouched; re-enable wraps exactly once (one signature, one event) |
 | 15 | `shipped malformed config ignored` | wrong source / non-boolean `enabled` / missing data / foreign `event.source` ignored; state stays off, then stays on after a valid enable |
 | 16 | `shipped dataset macengSign=1` | startup dataset channel enables the hook; zero searches; static `user_id: '0'` |
+| 17 | `shipped normalize OFF` | publish body with draft/canvas fields stays byte-identical; zero messages; hooks untouched |
+| 18 | `shipped normalize ON -> OFF` | fetch + XHR payload normalization, saved-sound guard, one `PUBLISH_PROCESSED` with `changed: true`, no caption signing; disabling restores originals and payload stays untouched |
+| 19 | `shipped dataset macengNormalize=1` | startup dataset channel enables normalization without signing |
+| 20 | `shipped sign + normalize` | both transforms apply once, one `HOOK_READY`, one `PUBLISH_PROCESSED` |
 
-The shipped-only cases (13–16) run on the shipped source only and do not compare
+The shipped-only cases (13–20) run on the shipped source only and do not compare
 against the fixture.
 
 If a future edit to `src/page-hook.js` (or to the fixture) changes behaviour, the

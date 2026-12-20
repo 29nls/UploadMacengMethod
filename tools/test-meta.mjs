@@ -181,10 +181,21 @@ function hvcCBox(profile, level = 120) {
 
 function mdcvBox() { return box('mdcv', new Uint8Array(24)); }
 
+// v0 tkhd carrying a display transform; matrix starts at payload offset 40.
+function tkhdBox(rotate = 0) {
+  const p = new Uint8Array(84);
+  const dv = new DataView(p.buffer);
+  const identity = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000];
+  const rotated = [0, 0x10000, 0, -0x10000, 0, 0, 0, 0, 0x40000000];
+  const values = rotate === 90 ? rotated : identity;
+  for (let i = 0; i < 9; i++) dv.setInt32(40 + i * 4, values[i]);
+  return box('tkhd', p);
+}
+
 function buildMovie({
   entryType = 'avc1', w = 1080, h = 1920, kids = [], entry = null,
   mdhd = null, stts = null, moovExtra = [], moovMeta = null, udta = null,
-  audio = false, topBefore = null, topAfter = [],
+  audio = false, topBefore = null, topAfter = [], tkhd = null,
 } = {}) {
   const stsd = stsdBox(entry || visualEntry(entryType, w, h, kids));
   const stblKids = [stsd];
@@ -193,7 +204,7 @@ function buildMovie({
   const mdiaKids = [hdlrBox('vide')];
   if (mdhd) mdiaKids.push(mdhd);
   mdiaKids.push(minf);
-  const trak = box('trak', box('mdia', concat(mdiaKids)));
+  const trak = box('trak', concat([...(tkhd ? [tkhd] : []), box('mdia', concat(mdiaKids))]));
   const moovKids = [];
   if (audio) moovKids.push(box('trak', box('mdia', hdlrBox('soun'))));
   moovKids.push(trak);
@@ -463,6 +474,30 @@ results.push(caseResult('metadata-malformed', () => {
   eq(a.tags[1].value.endsWith('…'), true, 'truncation marker');
   eq(typeof a.tags[2].value, 'string', 'truncated direct atom yields string');
   eq(Array.isArray(a.atoms), true, 'atoms still an array');
+}));
+
+results.push(caseResult('encode-hints', () => {
+  const bytes = buildMovie({
+    w: 1920, h: 1080,
+    tkhd: tkhdBox(90),
+    mdhd: mdhdBox(30000, 30030),
+    stts: sttsBox(30, 1001),
+    kids: [avcCBox(100, 40), nclxBox(18)],
+  });
+  const a = meta.analyze(bytes);
+  eq(a.rotation, 90, 'rotation from tkhd matrix');
+  eq(a.w, 1080, 'rotated width');
+  eq(a.h, 1920, 'rotated height');
+  eq(a.fpsNum, 30000, 'fps numerator');
+  eq(a.fpsDen, 1001, 'fps denominator');
+  eq(a.hdrMode, 'hlg', 'hdrMode from colr nclx transfer 18');
+  eq(a.hdr, 'HLG', 'hdr label');
+  eq(a.hasAudio, false, 'hasAudio false without sound track');
+
+  const pq = meta.analyze(buildMovie({ kids: [avcCBox(100, 40), nclxBox(16)] }));
+  eq(pq.hdrMode, 'pq', 'hdrMode from colr nclx transfer 16');
+  const sdr = meta.analyze(buildMovie({ kids: [avcCBox(100, 40), nclxBox(1)] }));
+  eq(sdr.hdrMode, 'sdr', 'hdrMode sdr');
 }));
 
 // ------------------------------------------------------------------- main

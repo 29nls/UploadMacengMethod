@@ -342,6 +342,9 @@ function createEnv(caseDef, source, options = {}) {
     sendConfig(enabled) {
       dispatchMessage({ source: 'MACENG_SIGN_SETTING', enabled });
     },
+    sendNormalize(enabled) {
+      dispatchMessage({ source: 'MACENG_NORMALIZE_SETTING', enabled });
+    },
     watch(label, object) {
       records.watched.push({ label, before: clone(object), object });
     },
@@ -1496,6 +1499,200 @@ function addShippedOnlyRow(name, problems, summary = {}) {
     problems.push(`crashed: ${String((error && error.stack) || error)}`);
   }
   addShippedOnlyRow('shipped dataset macengSign=1', problems, summary);
+}
+
+function rawNormalizePayload(label) {
+  return {
+    draft: 1,
+    canvas_config: { a: 1 },
+    vedit_segment_info: { x: 1 },
+    cloud_edit_is_use_video_canvas: true,
+    enter_post_page_from: 2,
+    post_common_info: { post_type: 2, enter_post_page_from: 2 },
+    single_post_req_list: [
+      itemWith({
+        text: label + ' caption',
+        markup_text: label + ' caption',
+        text_extra: [],
+        vedit_segment_info: { y: 1 },
+        cloud_edit_is_use_video_canvas: true,
+        has_original_audio: 0,
+      }),
+    ],
+  };
+}
+
+function normalizedPayloadProblems(body, expectLabel) {
+  const problems = [];
+  const payload = JSON.parse(body);
+  const info = payload.single_post_req_list && payload.single_post_req_list[0]
+    && payload.single_post_req_list[0].single_post_feature_info;
+  if (payload.draft !== undefined) problems.push('draft was not removed');
+  if (payload.canvas_config !== undefined) problems.push('canvas_config was not removed');
+  if (payload.vedit_segment_info !== undefined) problems.push('vedit_segment_info was not removed');
+  if (payload.cloud_edit_is_use_video_canvas !== false) problems.push('cloud_edit_is_use_video_canvas not false');
+  if (payload.enter_post_page_from !== 1) problems.push('enter_post_page_from not 1');
+  if (!payload.post_common_info || payload.post_common_info.post_type !== 3)
+    problems.push('post_common_info.post_type not 3');
+  if (!payload.post_common_info || payload.post_common_info.enter_post_page_from !== 1)
+    problems.push('post_common_info.enter_post_page_from not 1');
+  if (!info) {
+    problems.push('single_post_feature_info missing');
+    return problems;
+  }
+  if (info.vedit_segment_info !== undefined) problems.push('info.vedit_segment_info was not removed');
+  if (info.cloud_edit_is_use_video_canvas !== false) problems.push('info.cloud_edit_is_use_video_canvas not false');
+  if (info.has_original_audio !== 1) problems.push('info.has_original_audio not 1');
+  if (expectLabel && info.text !== expectLabel + ' caption') problems.push('caption text changed by normalize');
+  return problems;
+}
+
+// 5. normalize payload: default OFF leaves the payload untouched.
+{
+  const problems = [];
+  let summary = {};
+  try {
+    const { api, records } = createEnv({ plan: shippedResolvePlan }, shipped);
+    await flushEnv();
+    const body = JSON.stringify(rawNormalizePayload('off'));
+    await settle(api.fetch(PUBLISH_URL, { method: 'POST', body }));
+    const forwarded = records.fetch.filter((e) => e.url === PUBLISH_URL).pop();
+    if (!forwarded || forwarded.body !== body) problems.push('normalize OFF rewrote the publish body');
+    if (records.messages.length !== 0) problems.push(`normalize OFF emitted ${records.messages.length} message(s)`);
+    if (api.window.fetch !== api.initialFetch) problems.push('normalize OFF replaced window.fetch');
+    summary = { fetch: records.fetch.length, xhr: records.xhr.length, messages: records.messages.length };
+  } catch (error) {
+    problems.push(`crashed: ${String((error && error.stack) || error)}`);
+  }
+  addShippedOnlyRow('shipped normalize OFF', problems, summary);
+}
+
+// 6. normalize ON only (sign OFF): fetch + XHR rewrite, saved sound guard, then OFF restores.
+{
+  const problems = [];
+  let summary = {};
+  try {
+    const { api, records } = createEnv({ plan: shippedResolvePlan }, shipped);
+    await flushEnv();
+    api.sendNormalize(true);
+    await flushEnv();
+    if (api.window.fetch === api.initialFetch) problems.push('normalize ON did not install fetch wrapper');
+    if (api.XMLHttpRequest.prototype.open === api.initialOpen) problems.push('normalize ON did not install XHR.open');
+    if (records.messages.filter((m) => m.data && m.data.type === 'HOOK_READY').length !== 1)
+      problems.push('normalize ON did not emit one HOOK_READY');
+
+    const payload = rawNormalizePayload('norm');
+    await settle(api.fetch(PUBLISH_URL, { method: 'POST', body: JSON.stringify(payload) }));
+    const forwarded = records.fetch.filter((e) => e.url === PUBLISH_URL).pop();
+    if (!forwarded || typeof forwarded.body !== 'string') problems.push('normalize ON did not forward fetch');
+    else {
+      problems.push(...normalizedPayloadProblems(forwarded.body, 'norm'));
+      if (forwarded.body.includes(SHIPPED_SIGNATURE) || forwarded.body.includes(SHIPPED_HANDLE))
+        problems.push('normalize-only mode signed the caption');
+    }
+    const processed = records.messages.filter((m) => m.data && m.data.type === 'PUBLISH_PROCESSED');
+    if (processed.length !== 1) problems.push(`normalize fetch expected one PUBLISH_PROCESSED, got ${processed.length}`);
+    else if (processed[0].data.changed !== true) problems.push('normalize fetch did not report changed');
+
+    const musicPayload = {
+      single_post_req_list: [itemWith({
+        text: 'sound', markup_text: 'sound', text_extra: [],
+        music_info: { id: 12345 }, has_original_audio: 0,
+      })],
+      feature_common_info_list: [{
+        vedit_common_info: { tiktok_snap_shot_lite_params: { a: 1 }, application: 2 },
+      }],
+    };
+    const xhr = new api.XMLHttpRequest();
+    xhr.open('POST', PUBLISH_URL, true);
+    xhr.send(JSON.stringify(musicPayload));
+    const xhrEntry = records.xhr.pop();
+    if (!xhrEntry || typeof xhrEntry.body !== 'string') problems.push('normalize ON did not forward XHR');
+    else {
+      const got = JSON.parse(xhrEntry.body);
+      const mi = got.single_post_req_list[0].single_post_feature_info.music_info;
+      if (mi.music_id_string !== '12345') problems.push('music_id_string not derived from music id');
+      if (got.single_post_req_list[0].single_post_feature_info.has_original_audio !== 0)
+        problems.push('external music payload had has_original_audio overwritten');
+      const vedit = got.feature_common_info_list && got.feature_common_info_list[0]
+        && got.feature_common_info_list[0].vedit_common_info;
+      if (!vedit || vedit.tiktok_snap_shot_lite_params !== undefined)
+        problems.push('tiktok_snap_shot_lite_params not removed with external music');
+      if (!vedit || vedit.application !== 1) problems.push('vedit application not forced to 1 with external music');
+    }
+
+    api.sendNormalize(false);
+    await flushEnv();
+    if (api.window.fetch !== api.initialFetch) problems.push('normalize OFF did not restore window.fetch');
+    if (api.XMLHttpRequest.prototype.open !== api.initialOpen)
+      problems.push('normalize OFF did not restore XHR.open');
+    if (api.XMLHttpRequest.prototype.send !== api.initialSend)
+      problems.push('normalize OFF did not restore XHR.send');
+    const afterOff = rawNormalizePayload('off2');
+    await settle(api.fetch(PUBLISH_URL, { method: 'POST', body: JSON.stringify(afterOff) }));
+    const offForwarded = records.fetch.filter((e) => e.url === PUBLISH_URL).pop();
+    if (!offForwarded || offForwarded.body !== JSON.stringify(afterOff))
+      problems.push('normalize OFF rewrote the publish body after toggle off');
+    summary = { fetch: records.fetch.length, xhr: 1, messages: records.messages.length };
+  } catch (error) {
+    problems.push(`crashed: ${String((error && error.stack) || error)}`);
+  }
+  addShippedOnlyRow('shipped normalize ON -> OFF', problems, summary);
+}
+
+// 7. normalize at startup through the dataset fallback.
+{
+  const problems = [];
+  let summary = {};
+  try {
+    const { api, records } = createEnv({ plan: shippedResolvePlan }, shipped, {
+      dataset: { macengNormalize: '1' },
+    });
+    await flushEnv();
+    if (api.window.fetch === api.initialFetch) problems.push('dataset macengNormalize=1 did not install fetch wrapper');
+    const body = JSON.stringify(rawNormalizePayload('data'));
+    await settle(api.fetch(PUBLISH_URL, { method: 'POST', body }));
+    const forwarded = records.fetch.filter((e) => e.url === PUBLISH_URL).pop();
+    if (!forwarded) problems.push('dataset normalize did not forward fetch');
+    else problems.push(...normalizedPayloadProblems(forwarded.body, 'data'));
+    summary = { fetch: records.fetch.length, xhr: records.xhr.length, messages: records.messages.length };
+  } catch (error) {
+    problems.push(`crashed: ${String((error && error.stack) || error)}`);
+  }
+  addShippedOnlyRow('shipped dataset macengNormalize=1', problems, summary);
+}
+
+// 8. sign and normalize enabled together apply both transforms once.
+{
+  const problems = [];
+  let summary = {};
+  try {
+    const { api, records } = createEnv({ plan: shippedResolvePlan }, shipped);
+    await flushEnv();
+    api.sendConfig(true);
+    api.sendNormalize(true);
+    await flushEnv();
+    const body = JSON.stringify(rawNormalizePayload('both'));
+    await settle(api.fetch(PUBLISH_URL, { method: 'POST', body }));
+    const forwarded = records.fetch.filter((e) => e.url === PUBLISH_URL).pop();
+    if (!forwarded || typeof forwarded.body !== 'string') problems.push('both enabled did not forward fetch');
+    else {
+      // Structural normalization checks; caption is signed, so skip the text check.
+      problems.push(...normalizedPayloadProblems(forwarded.body, null));
+      if (!forwarded.body.includes(SHIPPED_SIGNATURE_TEXT))
+        problems.push('both enabled did not sign the caption');
+      const info = JSON.parse(forwarded.body).single_post_req_list[0].single_post_feature_info;
+      if (!info.text.startsWith('both caption')) problems.push('signing lost the original caption text');
+    }
+    const processed = records.messages.filter((m) => m.data && m.data.type === 'PUBLISH_PROCESSED');
+    if (processed.length !== 1) problems.push(`both enabled expected one PUBLISH_PROCESSED, got ${processed.length}`);
+    if (records.messages.filter((m) => m.data && m.data.type === 'HOOK_READY').length !== 1)
+      problems.push('both enabled expected one HOOK_READY');
+    summary = { fetch: records.fetch.length, xhr: records.xhr.length, messages: records.messages.length };
+  } catch (error) {
+    problems.push(`crashed: ${String((error && error.stack) || error)}`);
+  }
+  addShippedOnlyRow('shipped sign + normalize', problems, summary);
 }
 
 // table

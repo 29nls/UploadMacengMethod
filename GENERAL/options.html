@@ -41,12 +41,32 @@
       </div>
       <div class="option-row">
         <div class="option-text">
+          <div class="option-title" id="modeTitle"></div>
+          <div class="option-desc" id="modeDesc"></div>
+        </div>
+        <select id="modeSelect" class="mode-select" aria-labelledby="modeTitle">
+          <option value="auto" id="modeAuto"></option>
+          <option value="hq" id="modeHq"></option>
+        </select>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
           <div class="option-title" id="signToggleTitle"></div>
           <div class="option-desc" id="signToggleDesc"></div>
         </div>
         <button id="signToggleBtn" class="action action-toggle option-toggle" type="button" aria-pressed="false">
           <span class="sw"><i></i></span>
           <span id="signToggleText"></span>
+        </button>
+      </div>
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="normTitle"></div>
+          <div class="option-desc" id="normDesc"></div>
+        </div>
+        <button id="normBtn" class="action action-toggle option-toggle" type="button" aria-pressed="false">
+          <span class="sw"><i></i></span>
+          <span id="normToggleText"></span>
         </button>
       </div>
       <div class="option-row">
@@ -101,7 +121,7 @@
         <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 18.5V7L12 13.5 19.5 7v11.5"/></svg></div>
         <div>
           <div class="about-name">UploadMacengMethod</div>
-          <div class="about-meta"><span id="versionText">v1.11.0</span> · <span>MACENG</span></div>
+          <div class="about-meta"><span id="versionText">v1.13.0</span> · <span>MACENG</span></div>
         </div>
       </div>
       <p class="about-desc" id="aboutDesc"></p>
@@ -183,7 +203,7 @@
 
   <p class="about-desc" id="disclaimer"></p>
   <p class="credits" id="credits"></p>
-  <footer class="foot"><span>MACENG</span><i></i><span>v1.11.0</span><i></i><span>Local video</span></footer>
+  <footer class="foot"><span>MACENG</span><i></i><span>v1.13.0</span><i></i><span>Local video</span></footer>
 </main>
 <script src="desktop-rule.js"></script>
 <script src="options.js"></script>

@@ -27,6 +27,17 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   const UNAVAILABLE_MSG = 'Encoder lokal tidak tersedia. Local encoder unavailable.';
   const BAD_OUTPUT_MSG = 'Hasil encode ulang tidak valid. Re-encoded output is invalid.';
 
+  // Encode targets derived from source metadata: downscale so the short edge is at most 1080 and keep dimensions even for x264.
+  const SCALE_FILTER = "scale=w='if(gt(min(iw\\,ih)\\,1080)\\,if(gt(iw\\,ih)\\,trunc(iw*1080/ih/2)*2\\,1080)\\,trunc(iw/2)*2)':h='if(gt(min(iw\\,ih)\\,1080)\\,if(gt(iw\\,ih)\\,1080\\,trunc(ih*1080/iw/2)*2)\\,trunc(ih/2)*2)'";
+  const MAX_BITRATE_KBPS = 15000;
+  const AUTO_MIN_BITRATE_KBPS = 1200;
+  const HQ_MIN_BITRATE_KBPS = 6000;
+  const DEFAULT_HQ_BITRATE_KBPS = 10000;
+  const DEFAULT_CRF = 20;
+  const MAX_ENCODE_FPS = 60.001;
+  const INPUT_TOKEN = '__INPUT__';
+  const OUTPUT_TOKEN = '__OUTPUT__';
+
   function available() {
     try {
       return typeof document === 'object' && typeof window === 'object' &&
@@ -38,6 +49,41 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   function tooBigDims(w, h) {
     if (typeof w !== 'number' || typeof h !== 'number' || !(w > 0) || !(h > 0)) return false;
     return w > MAX_W || h > MAX_H || (w * h) > MAX_PIXELS;
+  }
+  function targetBitrateKbps(meta, mode) {
+    const src = meta && Number.isFinite(meta.bitrate) ? meta.bitrate : 0;
+    if (!(src > 0)) return mode === 'hq' ? DEFAULT_HQ_BITRATE_KBPS : 0;
+    const scaled = Math.round((src * 0.877) / 1000);
+    const floor = mode === 'hq' ? HQ_MIN_BITRATE_KBPS : AUTO_MIN_BITRATE_KBPS;
+    return Math.max(floor, Math.min(MAX_BITRATE_KBPS, scaled));
+  }
+  function fpsArg(meta) {
+    if (!meta || !(meta.fps > 1)) return null;
+    if (meta.fps > MAX_ENCODE_FPS) return '60000/1001';
+    if (meta.fpsNum > 0 && meta.fpsDen > 0) return Math.round(meta.fpsNum) + '/' + Math.round(meta.fpsDen);
+    return String(Math.round(meta.fps * 1000) / 1000);
+  }
+  function colorArgs(hdrMode) {
+    if (hdrMode === 'hlg') return ['-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc', '-color_range', 'tv', '-x264-params', 'colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc'];
+    if (hdrMode === 'pq') return ['-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-color_range', 'tv', '-x264-params', 'colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc'];
+    if (!hdrMode || hdrMode === 'sdr') return ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv'];
+    return [];
+  }
+  function buildArgs(meta, mode) {
+    const m = meta && typeof meta === 'object' ? meta : null;
+    const hq = mode === 'hq';
+    const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
+    args.push('-vf', SCALE_FILTER);
+    const fps = fpsArg(m);
+    if (fps) args.push('-r', fps);
+    const kbps = targetBitrateKbps(m, hq ? 'hq' : 'auto');
+    args.push('-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p');
+    if (kbps > 0) args.push('-b:v', kbps + 'k');
+    else args.push('-crf', String(DEFAULT_CRF));
+    args.push(...colorArgs(m ? m.hdrMode : 'sdr'));
+    args.push('-c:a', 'aac', '-b:a', '128k', '-ac', '2');
+    args.push('-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', '-y', OUTPUT_TOKEN);
+    return args;
   }
   function isArrayBuffer(x) {
     return !!x && Object.prototype.toString.call(x) === '[object ArrayBuffer]';
@@ -140,7 +186,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     });
   }
 
-  function run(bytes, opts) {
+  function runFfmpeg(bytes, opts) {
     const o = opts || {};
     return new Promise((resolve, reject) => {
       if (!available()) { reject(new Error(UNAVAILABLE_MSG)); return; }
@@ -160,6 +206,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         reject(new Error(UNAVAILABLE_MSG + ' ' + String((err && err.message) || err)));
         return;
       }
+      const args = buildArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto');
       const id = 'r' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
       const ms = (typeof o.timeout === 'number' && o.timeout > 0) ? o.timeout : TIMEOUT_MS;
       const timer = setTimeout(() => {
@@ -173,7 +220,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       waitHostReady().then(() => {
         if (!waiters.has(id)) return;
         try {
-          sendToHost({ maceng: MSG, type: 'run', id, input: payload }, [payload]);
+          sendToHost({ maceng: MSG, type: 'run', id, input: payload, args }, [payload]);
         } catch (err) {
           finishWaiter(w, false, new Error('Encoder lokal gagal dimulai. Local encoder failed to start. ' + String((err && err.message) || err)));
         }
@@ -183,7 +230,39 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     });
   }
 
+  function shouldUseHardware(opts) {
+    const o = opts || {};
+    if (o.preferHardware === false) return false;
+    const W = globalThis.MacengWebCodecs;
+    if (!W || typeof W.isSupported !== 'function' || !W.isSupported()) return false;
+    if (o.preferHardware === true) return true;
+    return typeof W.prefersHardware === 'function' && W.prefersHardware();
+  }
+  function run(bytes, opts) {
+    const o = opts || {};
+    if (!shouldUseHardware(o)) return runFfmpeg(bytes, o);
+    return Promise.resolve().then(() => {
+      if (!bytes || !bytes.byteLength) throw new Error('Input kosong. Empty input.');
+      if (bytes.byteLength > MAX_BYTES) throw new Error(TOO_LARGE_MSG);
+      return globalThis.MacengWebCodecs.encode(bytes, {
+        meta: o.meta || null,
+        mode: o.mode === 'hq' ? 'hq' : 'auto',
+        onProgress: o.onProgress,
+        timeout: o.timeout
+      });
+    }).then((out) => {
+      const view = (out instanceof Uint8Array || Object.prototype.toString.call(out) === '[object Uint8Array]')
+        ? out : new Uint8Array(out);
+      if (!looksLikeMp4(view.byteOffset === 0 && view.byteLength === view.buffer.byteLength
+        ? view.buffer : view.slice().buffer)) {
+        throw new Error(BAD_OUTPUT_MSG);
+      }
+      return view;
+    }).catch(() => runFfmpeg(bytes, o));
+  }
+
   globalThis.MacengReencode = {
-    MAX_BYTES, TIMEOUT_MS, available, tooLarge, tooBigDims, looksLikeMp4, run,
+    MAX_BYTES, TIMEOUT_MS, available, tooLarge, tooBigDims, looksLikeMp4, run, buildArgs,
+    shouldUseHardware,
   };
 })();

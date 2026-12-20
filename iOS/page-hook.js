@@ -41,6 +41,7 @@
   const processedBodies = new WeakSet();
 
   let signEnabled = false;
+  let normalizeEnabled = false;
   let installed = false;
   let originalFetch = null;
   let xhrProto = null;
@@ -174,6 +175,130 @@
     );
   }
 
+  function hasExternalMusic(payload) {
+    try {
+      const list = Array.isArray(payload?.single_post_req_list) ? payload.single_post_req_list : [];
+      for (const req of list) {
+        const mi = req?.single_post_feature_info?.music_info;
+        if (mi && (mi.music_id_string || mi.id)) return true;
+      }
+      const m = payload?.music_info || payload?.single_post_feature_info?.music_info;
+      return !!(m && (m.music_id_string || m.id));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function normalizePublishNode(node, seen = new WeakSet()) {
+    let changed = false;
+    if (!node || typeof node !== 'object' || seen.has(node)) return false;
+    seen.add(node);
+    const hasPostShape = Boolean(node.single_post_req_list || node.vedit_common_info || node.post_common_info);
+    if (hasPostShape) {
+      for (const field of ['draft', 'canvas_config', 'vedit_segment_info']) {
+        if (field in node) { delete node[field]; changed = true; }
+      }
+      if ('cloud_edit_is_use_video_canvas' in node && node.cloud_edit_is_use_video_canvas !== false) {
+        node.cloud_edit_is_use_video_canvas = false;
+        changed = true;
+      }
+      if (node.post_type === 2) { node.post_type = 3; changed = true; }
+      if ('enter_post_page_from' in node && node.enter_post_page_from !== 1) {
+        node.enter_post_page_from = 1;
+        changed = true;
+      }
+    }
+    if (Array.isArray(node)) {
+      for (const el of node) { if (normalizePublishNode(el, seen)) changed = true; }
+    } else {
+      for (const v of Object.values(node)) {
+        if (v && typeof v === 'object' && normalizePublishNode(v, seen)) changed = true;
+      }
+    }
+    return changed;
+  }
+
+  // ABIMS-style publish normalization, opt-in via the macengNormalize setting:
+  // clears draft/canvas fields, forces the post type, and keeps saved sounds and
+  // original audio as tag-only metadata.
+  function normalizePublishPayload(payload) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
+    const isPublishShape = Boolean(
+      payload.single_post_req_list ||
+      payload.feature_common_info_list ||
+      payload.post_common_info ||
+      payload.vedit_common_info
+    );
+    if (!isPublishShape) return false;
+
+    let changed = false;
+    const externalMusic = hasExternalMusic(payload);
+
+    for (const key of ['draft', 'canvas_config', 'vedit_segment_info']) {
+      if (payload[key] !== undefined) { delete payload[key]; changed = true; }
+    }
+    if (payload.cloud_edit_is_use_video_canvas !== undefined && payload.cloud_edit_is_use_video_canvas !== false) {
+      payload.cloud_edit_is_use_video_canvas = false;
+      changed = true;
+    }
+    if (payload.enter_post_page_from !== undefined && payload.enter_post_page_from !== 1) {
+      payload.enter_post_page_from = 1;
+      changed = true;
+    }
+    if (payload.post_common_info && typeof payload.post_common_info === 'object') {
+      if (payload.post_common_info.post_type !== 3) {
+        payload.post_common_info.post_type = 3;
+        changed = true;
+      }
+      if (payload.post_common_info.enter_post_page_from !== 1) {
+        payload.post_common_info.enter_post_page_from = 1;
+        changed = true;
+      }
+    }
+
+    if (externalMusic && Array.isArray(payload.feature_common_info_list)) {
+      for (const item of payload.feature_common_info_list) {
+        const vedit = item?.vedit_common_info;
+        if (!vedit || typeof vedit !== 'object') continue;
+        if (vedit.tiktok_snap_shot_lite_params !== undefined) {
+          delete vedit.tiktok_snap_shot_lite_params;
+          changed = true;
+        }
+        if (vedit.application !== undefined && vedit.application !== 1) {
+          vedit.application = 1;
+          changed = true;
+        }
+      }
+    }
+
+    if (Array.isArray(payload.single_post_req_list)) {
+      for (const req of payload.single_post_req_list) {
+        const info = req?.single_post_feature_info;
+        if (!info || typeof info !== 'object') continue;
+        if (info.vedit_segment_info !== undefined) {
+          delete info.vedit_segment_info;
+          changed = true;
+        }
+        if (info.cloud_edit_is_use_video_canvas !== false) {
+          info.cloud_edit_is_use_video_canvas = false;
+          changed = true;
+        }
+        if (info.music_info && typeof info.music_info === 'object' &&
+            !info.music_info.music_id_string && info.music_info.id) {
+          info.music_info.music_id_string = String(info.music_info.id);
+          changed = true;
+        }
+        const itemHasMusic = !!(info?.music_info?.music_id_string || info?.music_info?.id);
+        if (!externalMusic && !itemHasMusic && info.has_original_audio !== 1) {
+          info.has_original_audio = 1;
+          changed = true;
+        }
+      }
+    }
+
+    if (normalizePublishNode(payload)) changed = true;
+    return changed;
+  }
   // DEAD CODE: only reachable if STRIP_DRAFT_FIELDS is flipped to true, which this
   // build never does. Kept verbatim so the reviewer can see the dormant intent.
   function stripDraftFields(payload) {
@@ -241,7 +366,10 @@
     if (typeof text !== 'string') return text;
     try {
       const parsed = JSON['parse'](text);
-      processBody(parsed);
+      let normalized = false;
+      if (normalizeEnabled) normalized = normalizePublishPayload(parsed);
+      if (signEnabled) processBody(parsed);
+      if (!signEnabled && !normalized) return text;
       return JSON['stringify'](parsed);
     } catch (_) {
       return text;
@@ -270,7 +398,7 @@
     if (typeof currentFetch !== 'function') return;
     originalFetch = currentFetch;
     window['fetch'] = async function (input, init = {}) {
-      if (!signEnabled) return currentFetch['call'](this, input, init);
+      if (!signEnabled && !normalizeEnabled) return currentFetch['call'](this, input, init);
       let request = input;
       let options = init;
       const url = typeof input === 'string' ? input : input?.['url'] || '';
@@ -326,7 +454,7 @@
     proto['send'] = function (body) {
       let nextBody = body;
       const url = this['__macengUrl'] || '';
-      if (signEnabled && isPublishUrl(url)) {
+      if ((signEnabled || normalizeEnabled) && isPublishUrl(url)) {
         let changed = false;
         try {
           if (typeof body === 'string') {
@@ -371,17 +499,37 @@
     installed = false;
   }
 
+  function applyHook() {
+    const want = signEnabled || normalizeEnabled;
+    if (want && !installed) activate();
+    else if (!want && installed) deactivate();
+  }
+
   function applySetting(enabled) {
     const next = !!enabled;
     if (next === signEnabled) return;
     signEnabled = next;
-    if (next) activate();
-    else deactivate();
+    applyHook();
+  }
+
+  function applyNormalizeSetting(enabled) {
+    const next = !!enabled;
+    if (next === normalizeEnabled) return;
+    normalizeEnabled = next;
+    applyHook();
   }
 
   function readInitialSetting() {
     try {
       return document['documentElement']?.['dataset']?.['macengSign'] === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function readInitialNormalize() {
+    try {
+      return document['documentElement']?.['dataset']?.['macengNormalize'] === '1';
     } catch (_) {
       return false;
     }
@@ -393,12 +541,19 @@
         if (event?.['source'] !== window) return;
         const data = event?.['data'];
         if (!data || typeof data !== 'object') return;
-        if (data['source'] !== 'MACENG_SIGN_SETTING') return;
-        if (typeof data['enabled'] !== 'boolean') return;
-        applySetting(data['enabled']);
+        if (data['source'] === 'MACENG_SIGN_SETTING') {
+          if (typeof data['enabled'] !== 'boolean') return;
+          applySetting(data['enabled']);
+          return;
+        }
+        if (data['source'] === 'MACENG_NORMALIZE_SETTING') {
+          if (typeof data['enabled'] !== 'boolean') return;
+          applyNormalizeSetting(data['enabled']);
+        }
       } catch (_) {}
     });
   }
 
   applySetting(readInitialSetting());
+  applyNormalizeSetting(readInitialNormalize());
 })();

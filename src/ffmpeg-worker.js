@@ -9,6 +9,19 @@ let busy = false;
 let logs = [];
 let currentId = null;
 
+const INPUT_TOKEN = '__INPUT__';
+const OUTPUT_TOKEN = '__OUTPUT__';
+const DEFAULT_ARGS = [
+  '-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn',
+  '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p',
+  '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
+  '-movflags', '+faststart', '-y', OUTPUT_TOKEN,
+];
+function encodeArgs(raw, inputName, outputName) {
+  const list = Array.isArray(raw) && raw.length && raw.every((a) => typeof a === 'string') ? raw : DEFAULT_ARGS;
+  return list.map((a) => (a === INPUT_TOKEN ? inputName : a === OUTPUT_TOKEN ? outputName : a));
+}
+
 function send(msg, transfer) {
   if (transfer && transfer.length) self.postMessage(msg, transfer);
   else self.postMessage(msg);
@@ -81,20 +94,14 @@ self.onmessage = async (e) => {
     logs = [];
     const inputName = 'input.mp4';
     const outputName = 'output.mp4';
+    const args = encodeArgs(data.args, inputName, outputName);
     for (const name of [inputName, outputName]) { try { mod.FS.unlink(name); } catch (_) {} }
     mod.FS.writeFile(inputName, new Uint8Array(data.input));
     // MEMFS now owns its copy; drop the JS-side buffer so a large input is not
     // kept alive twice while x264 runs.
     try { data.input = null; } catch (_) {}
     mod.setTimeout(-1);
-    ret = mod.exec(
-      '-i', inputName,
-      '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn',
-      '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p',
-      '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
-      '-movflags', '+faststart',
-      '-y', outputName
-    );
+    ret = mod.exec(...args);
     if (ret !== 0) throw new Error('Encode ulang gagal. Re-encode failed.');
     let out;
     try { out = mod.FS.readFile(outputName); } catch (_) {

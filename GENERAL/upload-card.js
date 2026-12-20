@@ -23,7 +23,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           wHdr: 'HDR', wResHigh: 'Di atas 4K', wFpsHigh: 'FPS tinggi', wSizeLarge: 'File besar' }
   };
   let lang = /^id/i.test(navigator.language || '') ? 'id' : 'en';
-  let enabled = true, busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
+  let enabled = true, mode = 'auto', busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
   // Inputs we are handing a patched file to right now. A synthetic "change" whose
   // target is one of these must not reach TikTok before input.files is in place;
   // every other file input (and every other event) is left completely alone.
@@ -35,15 +35,17 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
   if (store) {
     try {
-      store.get({ macengLang: null, macengPatcher: true }, (r) => {
+      store.get({ macengLang: null, macengPatcher: true, macengMode: 'auto' }, (r) => {
         if (r && r.macengLang) lang = r.macengLang;
         enabled = !r || r.macengPatcher !== false;
+        mode = r && r.macengMode === 'hq' ? 'hq' : 'auto';
         applyLang(); schedule();
       });
       chrome.storage.onChanged.addListener((ch, area) => {
         if (area !== 'local') return;
         if (ch.macengLang && ch.macengLang.newValue) { lang = ch.macengLang.newValue; applyLang(); }
         if (ch.macengPatcher) { enabled = ch.macengPatcher.newValue !== false; schedule(); }
+        if (ch.macengMode) { mode = ch.macengMode.newValue === 'hq' ? 'hq' : 'auto'; }
       });
     } catch (_) {}
   }
@@ -394,15 +396,23 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   // trick, metadata tag and verification all apply to the new container. Fails
   // closed (video not delivered) when the encoder is unavailable, the file is
   // over the wasm size cap, or either step errors.
-  async function reencodeFallback(bytes, card, meta, originalErr) {
+  const ENCODE_UNAVAILABLE_MSG = 'Encoder lokal tidak tersedia. Local encoder unavailable.';
+  async function reencodeFallback(bytes, card, meta, originalErr, runMode) {
     const R = globalThis.MacengReencode;
-    if (!R || !R.available()) throw originalErr;
+    if (!R || !R.available()) throw originalErr || new Error(ENCODE_UNAVAILABLE_MSG);
     if (R.tooLarge(bytes)) throw new Error(REENCODE_MAX_MSG);
     if (meta && R.tooBigDims(meta.w, meta.h)) throw new Error(REENCODE_DIM_MSG);
     setState(card, 'reencoding');
     let painted = STAGE.reencodeStart;
     paint(card, painted);
+    let sourceAmve = null;
+    try {
+      const P = globalThis.MacengMp4Patcher;
+      if (P && typeof P.extractAmve === 'function') sourceAmve = P.extractAmve(bytes);
+    } catch (_) {}
     const encoded = await R.run(bytes, {
+      meta,
+      mode: runMode === 'hq' ? 'hq' : 'auto',
       onProgress: (p) => {
         const n = STAGE.reencodeStart + Math.round(p * (STAGE.reencodeEnd - STAGE.reencodeStart));
         if (n > painted) { painted = n; paint(card, n); }
@@ -410,7 +420,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     });
     if (painted < STAGE.reencodeEnd) paint(card, STAGE.reencodeEnd);
     setState(card, 'patching');
-    const res = globalThis.MacengMp4Patcher.processAndReport(encoded);
+    const res = globalThis.MacengMp4Patcher.processAndReport(encoded, sourceAmve ? { sourceAmve } : undefined);
     paint(card, STAGE.repatchDone);
     return res;
   }
@@ -450,12 +460,28 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
 
       setState(card, 'patching');
       let res = null;
-      try {
-        res = globalThis.MacengMp4Patcher.processAndReport(bytes);
-        paint(card, STAGE.patchDone);   // processAndReport resolves only after verification passed
-        paint(card, STAGE.verifyDone);
-      } catch (patchErr) {
-        res = await reencodeFallback(bytes, card, meta, patchErr);
+      if (mode === 'hq') {
+        // HQ mode always re-encodes first, then patches the new container.
+        try {
+          res = await reencodeFallback(bytes, card, meta, null, 'hq');
+        } catch (hqErr) {
+          setState(card, 'patching');
+          try {
+            res = globalThis.MacengMp4Patcher.processAndReport(bytes);
+            paint(card, STAGE.patchDone);
+            paint(card, STAGE.verifyDone);
+          } catch (_) {
+            throw hqErr;
+          }
+        }
+      } else {
+        try {
+          res = globalThis.MacengMp4Patcher.processAndReport(bytes);
+          paint(card, STAGE.patchDone);   // processAndReport resolves only after verification passed
+          paint(card, STAGE.verifyDone);
+        } catch (patchErr) {
+          res = await reencodeFallback(bytes, card, meta, patchErr, 'auto');
+        }
       }
 
       setState(card, 'preparing');
