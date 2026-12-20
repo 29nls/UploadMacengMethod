@@ -588,7 +588,20 @@
     const vStts = makeStts(videoDurations);
     const vStss = makeStss(videoKeyIndices);
     const vStsz = makeStsz(videoSizes);
-    const vStsd = makeStsd([makeAvc1(width, height, avcC, video.amve)]);
+    const hdrMode = opts.hdrMode && opts.hdrMode !== 'off' ? opts.hdrMode : null;
+    let vStsd;
+    let ftyp;
+    if (hdrMode) {
+      const HM = globalThis.MacengHdrMeta;
+      if (!HM) throw new Error('Modul metadata HDR tidak tersedia.');
+      const hdrBoxes = HM.buildHdrBoxes(hdrMode, { width, height, fps: targetFps });
+      const amve = video.amve || (HM.needsAmve(hdrMode) ? HM.defaultAmvePayload() : null);
+      vStsd = makeStsd([HM.buildHevc1(width, height, avcC, hdrBoxes, amve)]);
+      ftyp = HM.buildFtyp();
+    } else {
+      vStsd = makeStsd([makeAvc1(width, height, avcC, video.amve)]);
+      ftyp = demuxed.ftypRaw;
+    }
 
     const movieSec = Math.max(videoTotalTicks / VIDEO_TS, audioTotalTicks / audioTimescale, 0.001);
     const movieDurationMs = Math.max(1, Math.round(movieSec * 1000));
@@ -620,7 +633,6 @@
 
     const placeholderV = plan.vChunks.map(() => 0);
     const placeholderA = audio ? plan.aChunks.map(() => 0) : [];
-    const ftyp = demuxed.ftypRaw;
     const mdatHeader = makeMdatHeader(plan.payloadSize);
     let moov = buildMoov(placeholderV, placeholderA, false);
     let mediaStart = ftyp.length + moov.length + mdatHeader.length;
@@ -680,6 +692,28 @@
     const w = Math.max(2, Math.floor((w0 * scale) / 2) * 2);
     const h = Math.max(2, Math.floor((h0 * scale) / 2) * 2);
     return { width: w, height: h };
+  }
+  async function selectHdrEncoderConfig(width, height, fps, bitrate) {
+    const framerate = Math.max(1, Math.min(60, Number.isFinite(fps) && fps > 1 ? fps : 30));
+    const codecs = (globalThis.MacengHdr && Array.isArray(globalThis.MacengHdr.HDR_CODECS))
+      ? globalThis.MacengHdr.HDR_CODECS : ['hvc1.2.4.L120.B0', 'hvc1.2.4.L150.B0'];
+    for (const hardwareAcceleration of ['prefer-hardware', 'no-preference']) {
+      for (const codec of codecs) {
+        for (const latencyMode of ['quality', 'realtime']) {
+          const cfg = {
+            codec, width, height,
+            bitrate: Math.max(100000, Math.round(bitrate)),
+            framerate, latencyMode, hardwareAcceleration
+          };
+          try {
+            if (typeof VideoEncoder.isConfigSupported !== 'function') continue;
+            const res = await VideoEncoder.isConfigSupported(cfg);
+            if (res && res.supported) return res.config || cfg;
+          } catch (_) {}
+        }
+      }
+    }
+    return null;
   }
   async function selectEncoderConfig(width, height, fps, bitrate) {
     const framerate = Math.max(1, Math.min(60, Number.isFinite(fps) && fps > 1 ? fps : 30));
@@ -758,14 +792,41 @@
     });
   }
 
+  function makeHdrVideoFrame(converted, width, height, timestamp, duration, mode) {
+    const raw = converted.buffer;
+    const ab = raw && raw.buffer ? raw.buffer : raw;
+    const transfers = (mode === 'hlg' || mode === 'dv84') ? ['hlg', 'arib-std-b67'] : ['pq', 'smpte2084'];
+    let lastErr = null;
+    for (const transfer of transfers) {
+      try {
+        return new VideoFrame(ab, {
+          format: 'I420P10',
+          codedWidth: width,
+          codedHeight: height,
+          timestamp,
+          duration,
+          colorSpace: { primaries: 'bt2020', transfer, matrix: 'bt2020-ncl', fullRange: false }
+        });
+      } catch (err) { lastErr = err; }
+    }
+    throw lastErr || new Error('VideoFrame I420P10 HDR tidak didukung.');
+  }
+
   async function encode(input, opts) {
     if (!isSupported()) throw new Error('WebCodecs tidak tersedia.');
     const o = opts || {};
     const bytes = toU8(input);
     const meta = o.meta || null;
+    const H = globalThis.MacengHdr || null;
+    const HM = globalThis.MacengHdrMeta || null;
+    const hdrMode = H ? H.normalizeMode(o.hdr) : (o.hdr && o.hdr !== 'off' ? String(o.hdr) : 'off');
+    const hdrOn = hdrMode !== 'off';
     if (meta && meta.hdrMode && meta.hdrMode !== 'sdr') {
-      throw new Error('Sumber HDR (' + meta.hdrMode + ') butuh jalur FFmpeg.');
+      throw new Error(hdrOn
+        ? 'Sumber sudah HDR (' + meta.hdrMode + '); konversi HDR hanya untuk sumber SDR. Source is already HDR; choose HDR Off.'
+        : 'Sumber HDR (' + meta.hdrMode + ') butuh jalur FFmpeg.');
     }
+    if (hdrOn && (!H || !HM)) throw new Error('Modul HDR tidak tersedia.');
     const onProgress = typeof o.onProgress === 'function' ? o.onProgress : () => {};
     const demuxed = demux(bytes);
     const v = demuxed.video;
@@ -790,12 +851,24 @@
     const sourceFps = v.fps > 1 ? v.fps : 30;
     const targetFps = sourceFps > MAX_ENCODE_FPS ? 59.94 : sourceFps;
     const bitrate = targetBitrateKbps(meta, o.mode === 'hq' ? 'hq' : 'auto') * 1000;
-    const encCfg = await selectEncoderConfig(dims.width, dims.height, targetFps, bitrate);
-    if (!encCfg) throw new Error('VideoEncoder H.264 hardware tidak tersedia.');
+    const encCfg = hdrOn
+      ? await selectHdrEncoderConfig(dims.width, dims.height, targetFps, bitrate)
+      : await selectEncoderConfig(dims.width, dims.height, targetFps, bitrate);
+    if (!encCfg) {
+      throw new Error(hdrOn
+        ? 'VideoEncoder HEVC Main10 hardware tidak tersedia untuk HDR. Hardware HEVC Main10 encoder is not available for HDR.'
+        : 'VideoEncoder H.264 hardware tidak tersedia.');
+    }
+    if (hdrOn && encCfg.codec && !/^hvc1\.2\.4\./i.test(String(encCfg.codec))) {
+      throw new Error('VideoEncoder tidak memakai HEVC Main10 untuk HDR.');
+    }
     onProgress(0.1);
 
     const encoded = [];
+    const hdrMetaByTs = new Map();
+    let lastHdrMeta = null;
     let descBytes = null;
+    let nalLengthSize = 4;
     let encErr = null;
     let decErr = null;
     const encoder = new VideoEncoder({
@@ -803,11 +876,31 @@
         try {
           if (!descBytes && chunkMeta && chunkMeta.decoderConfig && chunkMeta.decoderConfig.description) {
             descBytes = copyMetaDescription(chunkMeta.decoderConfig.description);
+            if (hdrOn && descBytes && descBytes.length > 21) {
+              nalLengthSize = (descBytes[21] & 3) + 1;
+              descBytes[21] = (descBytes[21] & 0xfc) | 3;
+            }
           }
           const buf = new Uint8Array(chunk.byteLength);
           chunk.copyTo(buf);
+          let data = buf;
+          if (hdrOn) {
+            const key = Math.max(0, Math.round(Number(chunk.timestamp)));
+            const hm = hdrMetaByTs.get(key) || lastHdrMeta;
+            if (hdrMode === 'hdr10plus') {
+              const payload = (hm && hm.payload) || HM.buildHdr10PlusPayload({
+                maxscl: [0, 0, 0], averageMaxrgb: 0, percentiles: []
+              });
+              data = HM.injectHdr10Plus(data, payload, nalLengthSize);
+            } else if (hdrMode === 'dv81' || hdrMode === 'dv84') {
+              const bucket = (hm && hm.bucket) || 'mid';
+              data = HM.injectDolbyVision(data, HM.dvRpu(hdrMode, bucket), nalLengthSize);
+            } else if (hdrMode !== 'hlg') {
+              throw new Error('Mode HDR tidak dikenal: ' + hdrMode);
+            }
+          }
           encoded.push({
-            data: buf,
+            data,
             isKey: chunk.type === 'key',
             timestampUs: Number(chunk.timestamp),
             durationUs: Number(chunk.duration)
@@ -818,6 +911,8 @@
     });
 
     const { canvas, ctx } = makeCanvas(dims.width, dims.height);
+    let hdrConv = null;
+    if (hdrOn) hdrConv = H.createGpuConverter(dims.width, dims.height, hdrMode);
     const keyInterval = Math.max(1, Math.round(targetFps));
     const decimate = sourceFps > MAX_ENCODE_FPS;
     const minGapUs = Math.round(1e6 / 59.94);
@@ -837,7 +932,24 @@
             if (decimate) nextEmitUs = rawTs + minGapUs;
             drawRotated(ctx, dims.width, dims.height, rot, frame);
             const durUs = Math.max(1000, Math.round(Number.isFinite(frame.duration) && frame.duration > 0 ? frame.duration : (1e6 / targetFps)));
-            const outFrame = new VideoFrame(canvas, { timestamp: Math.max(0, Math.round(rawTs)), duration: durUs });
+            const ts = Math.max(0, Math.round(rawTs));
+            let outFrame;
+            if (hdrOn) {
+              const converted = hdrConv.convert(canvas);
+              if (hdrMode === 'hdr10plus') {
+                const stats = H.statsFromPlanes(converted, dims.width, dims.height, 4);
+                const entry = { payload: HM.buildHdr10PlusPayload(stats) };
+                hdrMetaByTs.set(ts, entry);
+                lastHdrMeta = entry;
+              } else if (hdrMode === 'dv81' || hdrMode === 'dv84') {
+                const entry = { bucket: H.brightnessBucket(converted, dims.width, dims.height, 8) };
+                hdrMetaByTs.set(ts, entry);
+                lastHdrMeta = entry;
+              }
+              outFrame = makeHdrVideoFrame(converted, dims.width, dims.height, ts, durUs, hdrMode);
+            } else {
+              outFrame = new VideoFrame(canvas, { timestamp: ts, duration: durUs });
+            }
             try {
               encoder.encode(outFrame, { keyFrame: frameSerial % keyInterval === 0 });
             } finally {
@@ -883,7 +995,7 @@
       await encoder.flush();
       if (decErr) throw decErr;
       if (encErr) throw encErr;
-      if (!descBytes || !descBytes.length) throw new Error('VideoEncoder tidak menghasilkan avcC.');
+      if (!descBytes || !descBytes.length) throw new Error(hdrOn ? 'VideoEncoder tidak menghasilkan hvcC.' : 'VideoEncoder tidak menghasilkan avcC.');
       if (!encoded.length) throw new Error('VideoEncoder tidak menghasilkan video.');
       for (let i = 1; i < encoded.length; i++) {
         if (!(encoded[i].timestampUs >= encoded[i - 1].timestampUs)) {
@@ -892,11 +1004,13 @@
       }
       onProgress(0.9);
       const out = muxMp4(demuxed, encoded, {
-        width: dims.width, height: dims.height, avcC: descBytes, targetFps
+        width: dims.width, height: dims.height, avcC: descBytes, targetFps,
+        hdrMode: hdrOn ? hdrMode : null
       });
       onProgress(1);
       return out;
     } finally {
+      try { if (hdrConv) hdrConv.close(); } catch (_) {}
       try { if (decoder && decoder.state !== 'closed') decoder.close(); } catch (_) {}
       try { if (encoder && encoder.state !== 'closed') encoder.close(); } catch (_) {}
     }

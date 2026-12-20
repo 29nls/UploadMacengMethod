@@ -16,6 +16,13 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       modeDesc: 'FastStart patches the container only and re-encodes when that fails. HQ Encode always re-encodes first with the short edge capped at 1080 and source FPS and HDR tags kept, then patches.',
       modeAuto: 'FastStart (auto)',
       modeHq: 'HQ Encode',
+      hdrTitle: 'HDR conversion',
+      hdrDesc: 'Off by default. Converts SDR video to 10-bit HDR with hardware HEVC Main10 and WebGL2: Rec.2100 HLG, HDR10+ SEI, or Dolby Vision Profile 8.4 (HLG) / 8.1 (HDR10). Requires a hardware HEVC Main10 encoder (Android Chrome, Windows, macOS, iOS); FFmpeg.wasm cannot encode HDR. Dolby Vision uses valid Profile 8 RPU metadata templates, not a Dolby-certified encoder. TikTok re-encodes uploads and may downgrade HDR to SDR after server processing; HLG is the most compatible mode. TikTok playback and screen brightness boost depend on TikTok and the device display.',
+      hdrOff: 'Off (SDR)',
+      hdrHlg: 'Rec.2100 HLG (recommended)',
+      hdrHdr10plus: 'HDR10+',
+      hdrDv84: 'Dolby Vision 8.4 (HLG)',
+      hdrDv81: 'Dolby Vision 8.1 (HDR10)',
       normTitle: 'Normalize publish payload',
       normDesc: 'Opt-in: removes draft and canvas fields, forces the post type, and keeps saved-sound and original-audio flags in publish requests. Off by default; when off publish payloads are never changed.',
       normOn: 'On', normOff: 'Off',
@@ -54,7 +61,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       accountTitle: 'TikTok account',
       accountDesc: 'Opens in a new tab.',
       permLabel: 'Permissions',
-      permStorageDesc: 'Saves your language, Uploader toggle, encode mode, caption signature, publish normalization, desktop mode, and Telegram notification settings (bot token and chat ID stay local).',
+      permStorageDesc: 'Saves your language, Uploader toggle, encode mode, HDR conversion, caption signature, publish normalization, desktop mode, and Telegram notification settings (bot token and chat ID stay local).',
       permDnrDesc: 'Applies the opt-in desktop User-Agent rule (main frame only) on mobile browsers.',
       permHostDesc: 'Content scripts run on TikTok only.',
       permTgDesc: 'Sends the opt-in Telegram upload notification to api.telegram.org only when enabled.',
@@ -74,6 +81,13 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       modeDesc: 'FastStart hanya memindahkan container dan encode ulang saat gagal. HQ Encode selalu encode ulang dulu dengan sisi pendek maksimal 1080 serta FPS dan tag HDR sumber dipertahankan, lalu patch.',
       modeAuto: 'FastStart (otomatis)',
       modeHq: 'HQ Encode',
+      hdrTitle: 'Konversi HDR',
+      hdrDesc: 'Default mati. Mengubah video SDR menjadi HDR 10-bit dengan HEVC Main10 hardware dan WebGL2: Rec.2100 HLG, SEI HDR10+, atau Dolby Vision Profile 8.4 (HLG) / 8.1 (HDR10). Butuh encoder HEVC Main10 hardware (Chrome Android, Windows, macOS, iOS); FFmpeg.wasm tidak bisa encode HDR. Dolby Vision memakai RPU Profile 8 valid dari template, bukan encoder tersertifikasi Dolby. TikTok melakukan encode ulang saat upload dan dapat menurunkan HDR menjadi SDR setelah diproses server; HLG adalah mode paling kompatibel. Pemutaran HDR dan boost kecerahan layar bergantung pada TikTok dan layar perangkat.',
+      hdrOff: 'Mati (SDR)',
+      hdrHlg: 'Rec.2100 HLG (disarankan)',
+      hdrHdr10plus: 'HDR10+',
+      hdrDv84: 'Dolby Vision 8.4 (HLG)',
+      hdrDv81: 'Dolby Vision 8.1 (HDR10)',
       normTitle: 'Normalisasi payload publish',
       normDesc: 'Opsional: menghapus field draft dan canvas, memaksa tipe post, serta menjaga flag saved sound dan sound asli pada request publish. Default mati; saat mati payload publish tidak pernah diubah.',
       normOn: 'Aktif', normOff: 'Nonaktif',
@@ -112,7 +126,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       accountTitle: 'Akun TikTok',
       accountDesc: 'Terbuka di tab baru.',
       permLabel: 'Izin',
-      permStorageDesc: 'Menyimpan bahasa, toggle Uploader, mode encode, signature caption, normalisasi payload publish, mode desktop, dan pengaturan notifikasi Telegram (token bot dan chat ID tetap lokal).',
+      permStorageDesc: 'Menyimpan bahasa, toggle Uploader, mode encode, konversi HDR, signature caption, normalisasi payload publish, mode desktop, dan pengaturan notifikasi Telegram (token bot dan chat ID tetap lokal).',
       permDnrDesc: 'Memasang aturan User-Agent desktop opsional (main-frame saja) di browser HP.',
       permHostDesc: 'Content script hanya berjalan di TikTok.',
       permTgDesc: 'Mengirim notifikasi upload Telegram ke api.telegram.org hanya jika fitur diaktifkan.',
@@ -125,6 +139,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   let enabled = true;
   let sign = false;
   let mode = 'auto';
+  let hdr = 'off';
   let normalizeOn = false;
   let desktopOn = false;
   let mobile = false;
@@ -175,6 +190,15 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     set('modeHq', t.modeHq);
     const ms = $('modeSelect');
     if (ms) ms.value = mode;
+    set('hdrTitle', t.hdrTitle);
+    set('hdrDesc', t.hdrDesc);
+    set('hdrOff', t.hdrOff);
+    set('hdrHlg', t.hdrHlg);
+    set('hdrHdr10Plus', t.hdrHdr10plus);
+    set('hdrDv84', t.hdrDv84);
+    set('hdrDv81', t.hdrDv81);
+    const hs = $('hdrSelect');
+    if (hs) hs.value = hdr;
     set('normTitle', t.normTitle);
     set('normDesc', t.normDesc);
     set('normToggleText', normalizeOn ? t.normOn : t.normOff);
@@ -250,13 +274,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   // settings are shared with the popup and the TikTok Studio card through chrome.storage
   store.get({
     macengLang: null, macengPatcher: true, macengSign: false, macengDesktop: false,
-    macengMode: 'auto', macengNormalize: false,
+    macengMode: 'auto', macengHdr: 'off', macengNormalize: false,
     macengTgEnabled: false, macengTgToken: '', macengTgChat: '',
   }, (r) => {
     lang = r.macengLang || lang;
     enabled = r.macengPatcher !== false;
     sign = !!r.macengSign;
     mode = r.macengMode === 'hq' ? 'hq' : 'auto';
+    hdr = ['hlg', 'hdr10plus', 'dv84', 'dv81'].includes(r.macengHdr) ? r.macengHdr : 'off';
     normalizeOn = !!r.macengNormalize;
     desktopOn = !!r.macengDesktop;
     tgEnabled = !!r.macengTgEnabled;
@@ -276,6 +301,12 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   if (modeSelect) modeSelect.onchange = () => {
     mode = modeSelect.value === 'hq' ? 'hq' : 'auto';
     store.set({ macengMode: mode });
+    render();
+  };
+  const hdrSelect = $('hdrSelect');
+  if (hdrSelect) hdrSelect.onchange = () => {
+    hdr = ['hlg', 'hdr10plus', 'dv84', 'dv81'].includes(hdrSelect.value) ? hdrSelect.value : 'off';
+    store.set({ macengHdr: hdr });
     render();
   };
   $('normBtn').onclick = () => { normalizeOn = !normalizeOn; store.set({ macengNormalize: normalizeOn }); render(); };
@@ -349,6 +380,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       if (changes.macengPatcher) { enabled = changes.macengPatcher.newValue !== false; dirty = true; }
       if (changes.macengSign) { sign = !!changes.macengSign.newValue; dirty = true; }
       if (changes.macengMode) { mode = changes.macengMode.newValue === 'hq' ? 'hq' : 'auto'; dirty = true; }
+      if (changes.macengHdr) { hdr = ['hlg', 'hdr10plus', 'dv84', 'dv81'].includes(changes.macengHdr.newValue) ? changes.macengHdr.newValue : 'off'; dirty = true; }
       if (changes.macengNormalize) { normalizeOn = !!changes.macengNormalize.newValue; dirty = true; }
       if (changes.macengDesktop) {
         desktopOn = !!changes.macengDesktop.newValue;

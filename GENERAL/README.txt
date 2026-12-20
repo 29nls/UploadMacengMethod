@@ -316,3 +316,29 @@ v1.13.0 - WebCodecs iOS, smart interleaving, dan amve Dolby Vision
 - Manifest kedua varian memuat webcodecs.js; versi manifest dan footer v1.13.0.
 - Test: test-webcodecs.mjs (11 kasus) dan test-patcher/tambah kasus interleave+amve
   (22 kasus); test-reencode 24 kasus.
+
+
+=====================================================================
+v1.14.0 - Konversi HDR offline dengan akselerasi GPU (WebCodecs HEVC Main10)
+=====================================================================
+- Tambah pengaturan "Konversi HDR" (storage macengHdr, default "off"): Off (SDR),
+  Rec.2100 HLG, HDR10+, Dolby Vision 8.4 (HLG), dan Dolby Vision 8.1 (HDR10).
+- hdr.js: konversi SDR ke BT.2020 10-bit limited-range lewat WebGL2 (HLG/PQ OETF,
+  white SDR dipetakan ke 203 nits) dan subsampling chroma 4:2:0, plus jalur CPU
+  referensi untuk test. hdr-meta.js: payload SEI HDR10+ ST 2094-40 (T.35, maxscl,
+  average maxRGB, 9 persentil), box colr/mdcv/clli/dvvC/amve, serta injeksi NAL
+  SEI/RPU ke access unit HEVC. Template RPU Dolby Vision Profile 8.1/8.4 berasal
+  dari dovi_tool 2.3.4 (bucket low/mid/high); L1 dipilih dari luminansi frame.
+- webcodecs.js: memilih VideoEncoder HEVC Main10 (hvc1.2.4.L120/L150.B0,
+  prefer-hardware), frame I420P10 dengan colorSpace BT.2020 HLG/PQ, mux hvc1 FastStart
+  dengan kotak HDR, dan menyisipkan SEI/RPU sebelum VCL. reencode.js dan upload-card.js
+  memaksa jalur WebCodecs saat HDR aktif dan tidak fallback diam-diam ke SDR/FFmpeg.
+- Batasan: butuh encoder HEVC Main10 hardware dan WebGL2 (Chrome Android, Windows 11
+  24H2 Chrome 158+ D3D12, Safari/Orion, macOS). FFmpeg.wasm tetap SDR. Dolby Vision
+  memakai RPU valid dari template, bukan encoder Dolby bersertifikat. TikTok melakukan
+  encode ulang upload dan dapat menurunkan HDR menjadi SDR setelah diproses server;
+  HLG adalah mode paling kompatibel. Pemutaran HDR dan boost kecerahan layar
+  bergantung pada TikTok dan perangkat.
+- Test baru tools/test-hdr.mjs (25 kasus) mencakup math warna, I420P10, payload/SEI
+  HDR10+, box HDR/DV, injeksi NAL, dan encode end-to-end dengan WebCodecs tiruan.
+- Versi manifest dan footer: v1.14.0.

@@ -230,8 +230,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     });
   }
 
+  const HDR_UNAVAILABLE_MSG = 'Konversi HDR butuh WebCodecs, encoder HEVC Main10 hardware, dan WebGL2. HDR conversion needs WebCodecs, a hardware HEVC Main10 encoder, and WebGL2.';
   function shouldUseHardware(opts) {
     const o = opts || {};
+    if (o.hdr && o.hdr !== 'off') return true;
     if (o.preferHardware === false) return false;
     const W = globalThis.MacengWebCodecs;
     if (!W || typeof W.isSupported !== 'function' || !W.isSupported()) return false;
@@ -240,13 +242,19 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   }
   function run(bytes, opts) {
     const o = opts || {};
-    if (!shouldUseHardware(o)) return runFfmpeg(bytes, o);
+    const hdr = o.hdr && o.hdr !== 'off' ? String(o.hdr) : 'off';
+    const hdrOn = hdr !== 'off';
+    if (!hdrOn && !shouldUseHardware(o)) return runFfmpeg(bytes, o);
     return Promise.resolve().then(() => {
       if (!bytes || !bytes.byteLength) throw new Error('Input kosong. Empty input.');
       if (bytes.byteLength > MAX_BYTES) throw new Error(TOO_LARGE_MSG);
-      return globalThis.MacengWebCodecs.encode(bytes, {
+      const W = globalThis.MacengWebCodecs;
+      if (hdrOn && (!W || typeof W.isSupported !== 'function' || !W.isSupported())) throw new Error(HDR_UNAVAILABLE_MSG);
+      if (!W || typeof W.encode !== 'function') throw new Error(UNAVAILABLE_MSG);
+      return W.encode(bytes, {
         meta: o.meta || null,
         mode: o.mode === 'hq' ? 'hq' : 'auto',
+        hdr: hdrOn ? hdr : 'off',
         onProgress: o.onProgress,
         timeout: o.timeout
       });
@@ -258,7 +266,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         throw new Error(BAD_OUTPUT_MSG);
       }
       return view;
-    }).catch(() => runFfmpeg(bytes, o));
+    }).catch((err) => {
+      if (hdrOn) throw err;
+      return runFfmpeg(bytes, o);
+    });
   }
 
   globalThis.MacengReencode = {

@@ -10,6 +10,7 @@ Tidak ada server dan tidak ada analitik. Pemrosesan video 100% lokal. Satu-satun
 - **Re-encode lokal**: Di iOS/WebKit yang mendukung WebCodecs, `webcodecs.js` mendemux MP4/MOV, men-decode video (H.264/HEVC), merender ulang dengan rotasi + skala sisi pendek ≤1080, meng-encode H.264 lewat `VideoEncoder` (`prefer-hardware`), mempertahankan audio AAC apa adanya, lalu memux MP4 FastStart dengan sampel ter-interleave. Jika WebCodecs tidak tersedia, sumber HDR, atau codec tidak didukung, otomatis fallback ke FFmpeg.wasm (`@ffmpeg/core` 0.12.10) yang dibundel di `assets/vendor/ffmpeg/`. Mode **FastStart (auto)** mem-patch dulu dan hanya encode ulang jika FastStart menolak file (fragmented, multi-`mdat`, tabel sampel rusak); mode **HQ Encode** selalu encode ulang lalu patch. Encode mempertahankan FPS sumber (dibatasi 60), sisi pendek maksimal 1080, bitrate target dari sumber (lantai 6 Mbps di mode HQ), dan tag warna HLG/PQ untuk jalur FFmpeg. Batas input 512 MB, dimensi ≤ 4096 px, timeout 15 menit; gagal = file tidak dikirim.
 - **Smart interleaving**: Jika layout `mdat` sumber memisahkan track video dan audio (segregated), `patcher.js` membangun ulang `mdat` per sampel berdasarkan DTS dan menulis ulang `stsc`/`stco`; layout yang sudah ter-interleave sehat tidak diubah.
 - **amve Dolby Vision**: payload `amve` 8 byte dari video sample entry sumber disalin ke output WebCodecs dan disuntikkan ke video `stsd` saat encode ulang (opsi `sourceAmve`); box yang sudah ada tidak diduplikasi.
+- **Konversi HDR offline (opsional)**: `macengHdr` (default `off`) mengubah video SDR menjadi 10-bit BT.2020 lewat WebGL2 lalu meng-encode HEVC Main10 hardware dengan WebCodecs: **Rec.2100 HLG**, **HDR10+** (SEI ST 2094-40), **Dolby Vision 8.4 (HLG)**, atau **Dolby Vision 8.1 (HDR10)**. Butuh encoder HEVC Main10 hardware + WebGL2 (Chrome Android, Windows 11 24H2 Chrome 158+ D3D12, Safari/Orion, macOS); FFmpeg.wasm tetap SDR. Dolby Vision memakai RPU Profile 8 valid dari template dovi_tool, bukan encoder tersertifikasi Dolby. TikTok melakukan encode ulang upload dan dapat menurunkan HDR ke SDR secara asinkron setelah diproses server; **HLG** adalah mode paling kompatibel, sedangkan HDR10+/DV 8.1 (PQ) paling mudah dibuang. Pemutaran HDR dan boost kecerahan layar bergantung pada TikTok dan layar perangkat.
 - **Kartu upload di TikTok Studio**: overlay, progres, info video (resolusi/FPS/bitrate/codec), dan panel **Analysis** opsional (atom, metadata, peringatan).
 - **Signature & mention opsional**: caption `✦ UploadMacengMethod @maceng.3gp` + mention statis (`user_id: '0'`, tanpa lookup akun/request jaringan). Default **MATI**; aktifkan di Pengaturan.
 - **Normalisasi payload publish opsional**: menghapus field `draft`, `canvas_config`, `vedit_segment_info`, memaksa `post_type`/`enter_post_page_from`, dan menjaga flag saved sound (`music_id_string`, `application`) serta `has_original_audio`. Default **MATI**; aktifkan di Pengaturan.
@@ -43,6 +44,7 @@ Buka ikon gerigi di header popup (atau `chrome://extensions` → Details → Ext
 |---|---|---|---|
 | Uploader | `macengPatcher` | ON | Mengaktifkan kartu/patcher di TikTok Studio |
 | Mode encode | `macengMode` | `auto` | `auto`: FastStart dulu lalu fallback encode ulang. `hq`: selalu encode ulang kualitas tinggi (sisi pendek ≤1080, FPS dan tag HDR dipertahankan) lalu patch |
+| Konversi HDR | `macengHdr` | `off` | `off` / `hlg` / `hdr10plus` / `dv84` / `dv81`; encode HEVC Main10 hardware lewat WebCodecs + WebGL2 |
 | Signature & mention caption | `macengSign` | OFF | Menambahkan caption `✦ UploadMacengMethod @maceng.3gp` saat publish |
 | Normalisasi payload publish | `macengNormalize` | OFF | Menormalkan payload publish (draft/canvas/vedit, post type, saved sound, original audio) |
 | Mode desktop | `macengDesktop` | OFF | Spoof UA + viewport desktop di browser HP (perlu reload) |
@@ -57,13 +59,13 @@ assets/    video perbandingan, ikon ekstensi, vendor/ffmpeg
 variants/  overlay per varian (manifest, README, background iOS)
 GENERAL/   hasil build Chrome/Edge/Android, jangan edit manual
 iOS/       hasil build Orion iOS, jangan edit manual
-tools/     build.mjs + 7 suite test
-docs/      docs/page-hook.md (spesifikasi page hook)
+tools/     build.mjs + 8 suite test
+docs/      docs/page-hook.md (spesifikasi page hook), HDR-BROWSER-PLAN.md, HDR-NATIVE-PLAN.md
 DESIGN.md  arah desain dan token dari referensi Spotify
 ```
 
 - **MAIN world** (`document_start`, `tiktok.com`): `desktop-mode.js` (opt-in), `page-hook.js` (opt-in; membungkus `fetch`/XHR untuk menandatangani caption publish dan/atau menormalkan payload publish).
-- **ISOLATED world**: `sign-setting.js`, `normalize-setting.js`, `desktop-setting.js` (jembatan storage → MAIN), `meta.js` (parser ISO-BMFF + hint HDR/FPS/rotasi), `patcher.js` (FastStart + smart interleaving + amve + verifikasi byte-level), `webcodecs.js` (encode hardware iOS/WebKit), `reencode.js` (pemilih WebCodecs/FFmpeg) + iframe `ffmpeg-host`/`ffmpeg-worker.js`, `upload-card.js`.
+- **ISOLATED world**: `sign-setting.js`, `normalize-setting.js`, `desktop-setting.js` (jembatan storage → MAIN), `meta.js` (parser ISO-BMFF + hint HDR/FPS/rotasi), `hdr.js` (konversi warna SDR→HDR WebGL2), `hdr-meta.js` (SEI HDR10+, RPU Dolby Vision, box HDR), `patcher.js` (FastStart + smart interleaving + amve + verifikasi byte-level), `webcodecs.js` (encode hardware WebCodecs + HEVC Main10 HDR), `reencode.js` (pemilih WebCodecs/FFmpeg) + iframe `ffmpeg-host`/`ffmpeg-worker.js`, `upload-card.js`.
 - **Service worker**: `telegram-worker.js` (GENERAL) / `background.js` + `telegram-worker.js` (iOS); satu-satunya fungsi jaringan adalah mengirim notifikasi Telegram opt-in.
 - **Halaman ekstensi**: `popup.html`, `options.html`, `app.html`, `desktop-rule.js`.
 

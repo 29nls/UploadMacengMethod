@@ -1,0 +1,17 @@
+{
+  "$schema": "https://bla.tools/schemas/bla.config.v1.json",
+  "input": "./GENERAL",
+  "intensity": "bankrupt",
+  "emitManifest": false,
+  "llmDirectives": false,
+  "honeySourceMaps": true,
+  "minDefenseScore": 90,
+  "weaveDecoys": false,
+  "selfSeal": false,
+  "sidecarEntangle": false,
+  "seed": "bla-ec2fd48be5aa4627b394d68a64b612e1",
+  "exclude": [
+    "vendor",
+    "*.html"
+  ]
+}

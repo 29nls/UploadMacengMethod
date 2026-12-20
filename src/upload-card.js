@@ -23,7 +23,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           wHdr: 'HDR', wResHigh: 'Di atas 4K', wFpsHigh: 'FPS tinggi', wSizeLarge: 'File besar' }
   };
   let lang = /^id/i.test(navigator.language || '') ? 'id' : 'en';
-  let enabled = true, mode = 'auto', busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
+  let enabled = true, mode = 'auto', hdr = 'off', busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
   // Inputs we are handing a patched file to right now. A synthetic "change" whose
   // target is one of these must not reach TikTok before input.files is in place;
   // every other file input (and every other event) is left completely alone.
@@ -35,10 +35,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
   if (store) {
     try {
-      store.get({ macengLang: null, macengPatcher: true, macengMode: 'auto' }, (r) => {
+      store.get({ macengLang: null, macengPatcher: true, macengMode: 'auto', macengHdr: 'off' }, (r) => {
         if (r && r.macengLang) lang = r.macengLang;
         enabled = !r || r.macengPatcher !== false;
         mode = r && r.macengMode === 'hq' ? 'hq' : 'auto';
+        hdr = r && r.macengHdr ? String(r.macengHdr) : 'off';
         applyLang(); schedule();
       });
       chrome.storage.onChanged.addListener((ch, area) => {
@@ -46,6 +47,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         if (ch.macengLang && ch.macengLang.newValue) { lang = ch.macengLang.newValue; applyLang(); }
         if (ch.macengPatcher) { enabled = ch.macengPatcher.newValue !== false; schedule(); }
         if (ch.macengMode) { mode = ch.macengMode.newValue === 'hq' ? 'hq' : 'auto'; }
+        if (ch.macengHdr) { hdr = ch.macengHdr.newValue ? String(ch.macengHdr.newValue) : 'off'; }
       });
     } catch (_) {}
   }
@@ -397,7 +399,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   // closed (video not delivered) when the encoder is unavailable, the file is
   // over the wasm size cap, or either step errors.
   const ENCODE_UNAVAILABLE_MSG = 'Encoder lokal tidak tersedia. Local encoder unavailable.';
-  async function reencodeFallback(bytes, card, meta, originalErr, runMode) {
+  const HDR_SOURCE_MSG = 'Video sumber sudah HDR; pilih HDR Off untuk mempertahankan file asli. Source video is already HDR; choose HDR Off to keep the original.';
+  async function reencodeFallback(bytes, card, meta, originalErr, runMode, hdrMode) {
     const R = globalThis.MacengReencode;
     if (!R || !R.available()) throw originalErr || new Error(ENCODE_UNAVAILABLE_MSG);
     if (R.tooLarge(bytes)) throw new Error(REENCODE_MAX_MSG);
@@ -413,6 +416,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     const encoded = await R.run(bytes, {
       meta,
       mode: runMode === 'hq' ? 'hq' : 'auto',
+      hdr: hdrMode && hdrMode !== 'off' ? hdrMode : 'off',
       onProgress: (p) => {
         const n = STAGE.reencodeStart + Math.round(p * (STAGE.reencodeEnd - STAGE.reencodeStart));
         if (n > painted) { painted = n; paint(card, n); }
@@ -460,11 +464,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
 
       setState(card, 'patching');
       let res = null;
-      if (mode === 'hq') {
-        // HQ mode always re-encodes first, then patches the new container.
+      const hdrOff = !hdr || hdr === 'off';
+      if (!hdrOff && meta && meta.hdrMode && meta.hdrMode !== 'sdr') throw new Error(HDR_SOURCE_MSG);
+      if (mode === 'hq' || !hdrOff) {
+        // HQ mode and HDR conversion always re-encode first, then patch the new container.
         try {
-          res = await reencodeFallback(bytes, card, meta, null, 'hq');
+          res = await reencodeFallback(bytes, card, meta, null, mode === 'hq' ? 'hq' : 'auto', hdrOff ? 'off' : hdr);
         } catch (hqErr) {
+          if (!hdrOff) throw hqErr;
           setState(card, 'patching');
           try {
             res = globalThis.MacengMp4Patcher.processAndReport(bytes);
@@ -480,7 +487,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           paint(card, STAGE.patchDone);   // processAndReport resolves only after verification passed
           paint(card, STAGE.verifyDone);
         } catch (patchErr) {
-          res = await reencodeFallback(bytes, card, meta, patchErr, 'auto');
+          res = await reencodeFallback(bytes, card, meta, patchErr, 'auto', 'off');
         }
       }
 
