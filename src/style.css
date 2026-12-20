@@ -8,7 +8,7 @@ a{color:var(--text)}
 :focus-visible{outline:2px solid var(--text);outline-offset:2px}
 
 .app-shell{width:100%;max-width:520px;margin:0 auto;padding:24px 20px 32px}
-body.popup{width:380px;max-width:100vw}
+body.popup{width:380px}
 body.popup .app-shell{padding:18px 16px 20px}
 body.app-tab .app-shell{padding-top:8vh}
 
@@ -106,6 +106,30 @@ body.options .app-shell{padding-top:32px}
   body.options .app-shell{padding-top:24px}
   .brand-title{font-size:14px}
   .option-row{gap:10px}
+}
+@media (max-width:320px){
+  body.popup .app-shell{padding:12px 10px 14px}
+  .topbar{gap:8px;margin-bottom:12px}
+  .brand{gap:8px;flex:1 1 100%}
+  .brand-mark{width:26px;height:26px;flex-basis:26px;border-radius:8px}
+  .brand-mark span{width:10px;height:10px;border-width:1.5px}
+  .brand-title{font-size:12px}
+  .brand-sub{font-size:11px;line-height:1.35}
+  .topbar-controls{gap:6px}
+  .divider{margin-bottom:12px}
+  .menu{gap:8px}
+  .launch{min-height:80px;padding:12px;font-size:14px}
+  .actions{grid-template-columns:1fr}
+  .action{justify-content:flex-start;padding:6px 10px;gap:6px}
+  .option-row{padding:12px 10px}
+  .option-toggle{max-width:100%;flex:0 1 auto}
+  .about-head{flex-direction:column;align-items:flex-start;gap:8px;padding:10px}
+  .about-name{font-size:12px;overflow-wrap:anywhere}
+  .about-meta{font-size:11px}
+  .hint{padding-top:8px;font-size:11.5px}
+  .foot{flex-wrap:wrap;gap:4px 8px;margin-top:14px;padding-top:10px;font-size:10px}
+  .foot i{display:none}
+  .foot span{white-space:nowrap}
 }
 @media (prefers-reduced-motion: reduce){
   *{transition:none!important;animation:none!important}
