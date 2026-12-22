@@ -370,3 +370,15 @@ v1.15.1 - Tombol Select video di TikTok Studio berfungsi lagi
 - Test regresi `1-wrapper-class` dan `1-pointer-div` ditambahkan (47/47 lulus).
 - Versi manifest dan footer: v1.15.1.
 
+=====================================================================
+v1.15.2 - Select video membuka dialog file langsung lewat input
+=====================================================================
+- openPicker() kini mengklik input[type=file] lebih dulu (dijamin membuka
+  dialog OS dalam gesture pengguna), lalu tombol native sebagai fallback.
+  Tombol TikTok yang bergantung pada pointerdown/mousedown tidak lagi
+  memblokir pembukaan dialog.
+- Pencarian input juga menembus open shadow root.
+- Test regresi 1-pointerdown-button ditambahkan (48/48 lulus).
+- Versi manifest dan footer: v1.15.2.
+
+

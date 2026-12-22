@@ -576,7 +576,7 @@ const overlay = () => doc.querySelector('.maceng-overlay');
     overlay().click();
     await settle(3);
     record('1-wrapper-class', 'upload-class wrapper is never the click handle',
-      clicked === 'btn', 'handle=' + clicked);
+      clicked === 'input', 'handle=' + clicked);
   }
 
   // A pointer-styled div acting as the button (no button element): the text
@@ -591,7 +591,7 @@ const overlay = () => doc.querySelector('.maceng-overlay');
     overlay().click();
     await settle(3);
     record('1-pointer-div', 'pointer div with text hint opens the dialog',
-      clicked === 'btn', 'handle=' + clicked);
+      clicked === 'input', 'handle=' + clicked);
   }
 
 // ---------------------------------------------------------------------------
@@ -635,16 +635,31 @@ async function run() {
     await decorateWait();
     let clicked = null;
     btn.addEventListener('click', () => { clicked = 'button'; }, false);
+    input.pickHandler = () => { clicked = 'input'; };
     doc.querySelector('.maceng-overlay').click();
     await settle(3);
     const page = doc.querySelector('.maceng-zone');
-    record('1-text-zone', 'text button in zone ("Pilih video")', clicked === 'button',
+    record('1-text-zone', 'text button in zone ("Pilih video")', clicked === 'input',
       'layer=zone handle=' + clicked + ' zone=' + (page ? page.className : 'none'));
   }
   await discoverCase('1-icon', 'icon-only button -> input is the handle',
     () => uploadPage({ text: null }), { who: 'input', layer: 'input' });
   await wrapperUploadCase();
   await pointerDivCase();
+  {
+    // TikTok's button may listen on pointerdown only: programmatic click on the
+    // button does nothing, so openPicker() must click the file input directly.
+    load();
+    const fx = uploadPage({ text: 'Select video' });
+    fx.btn.addEventListener('pointerdown', () => { fx.btn.blocked = true; }, false);
+    await decorateWait();
+    let opened = null;
+    fx.input.pickHandler = () => { opened = 'input'; };
+    overlay().click();
+    await settle(3);
+    record('1-pointerdown-button', 'input opens when native button needs pointerdown',
+      opened === 'input', 'handle=' + opened);
+  }
 
   // ---- 2. delivery -------------------------------------------------------
   {

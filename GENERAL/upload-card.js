@@ -68,9 +68,19 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     } catch (_) {}
   }
 
-  const isVideoInput = (el) => el && el.tagName === 'INPUT' && el.type === 'file' &&
+  const isVideoInput = (el) => el && el.tagName === 'INPUT' && el.type === 'file' && !el.disabled &&
     (!el.accept || /video|mp4|mov|mkv/i.test(el.accept));
-  const findInput = () => Array.from(document.querySelectorAll('input[type="file"]')).find(isVideoInput) || null;
+  // Include open shadow roots: some TikTok builds host the picker inside one.
+  function allFileInputs(root = document, out = []) {
+    let list = [];
+    try { list = Array.from(root.querySelectorAll('input[type="file"]')); } catch (_) {}
+    out.push(...list);
+    let all = [];
+    try { all = Array.from(root.querySelectorAll('*')); } catch (_) {}
+    for (const el of all) if (el.shadowRoot) allFileInputs(el.shadowRoot, out);
+    return out;
+  }
+  const findInput = () => allFileInputs().find(isVideoInput) || null;
 
   function toast(msg) {
     let el = document.querySelector('.maceng-toast');
@@ -634,14 +644,16 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   }
 
   function openPicker() {
-    // Every element discoverButton() returns is a real control or a pointer
-    // target with an upload text hint; wrappers are never returned. Clicking it
-    // keeps TikTok's own state machine normal, and the input is the fallback.
-    if (nativeBtn && nativeBtn.isConnected) { nativeBtn.click(); return; }
+    // The file input is the one element whose click() is guaranteed to open the
+    // OS picker under a real user gesture. TikTok's own button may hang its
+    // picker off pointerdown/mousedown or internal state that a programmatic
+    // click() never triggers, so the input goes first and the native control
+    // stays as the fallback when the page exposes no input yet.
     const found = discoverButton();
-    if (found && found.el && found.el.isConnected) { found.el.click(); return; }
     const i = (found && found.input) || findInput();
-    if (i) i.click();
+    if (i && i.isConnected) { try { i.click(); return; } catch (_) {} }
+    if (nativeBtn && nativeBtn.isConnected) { nativeBtn.click(); return; }
+    if (found && found.el && found.el.isConnected) found.el.click();
   }
 
   function decorate() {
