@@ -530,30 +530,69 @@ function filesOf(input) { return Array.from(input.files || []).map((f) => f.name
 // ---------------------------------------------------------------------------
 const overlay = () => doc.querySelector('.maceng-overlay');
 
-// A page whose upload button opens the file dialog through its own handler, as
-// TikTok's does; clicking a <button> alone has no default action.
-function uploadPage({ text = null, labelFor = false, extra = null, wired = true } = {}) {
-  const zone = doc.createElement('div');
-  zone.computed = { borderTopStyle: 'dashed' };
-  const input = makeInput();
-  zone.appendChild(input);
-  if (labelFor) {
-    input.setAttribute('id', 'vid');
-    const label = doc.createElement('label');
-    label.setAttribute('for', 'vid');
-    label.appendChild(new TextNode(text || 'Choose video'));
-    zone.appendChild(label);
-  } else if (text != null) {
-    const btn = doc.createElement('button');
-    btn.appendChild(new TextNode(text));
-    zone.appendChild(btn);
+  // A page whose upload button opens the file dialog through its own handler, as
+  // TikTok's does; clicking a <button> alone has no default action. `cls` gives
+  // the wrapper its own class (TikTok's drop zone is named after "upload") and
+  // `pointer` marks the click target as pointer-styled, which is what a
+  // handler-bearing div looks like instead of a real <button>.
+  function uploadPage({ text = null, labelFor = false, extra = null, wired = true, cls = '', pointer = false } = {}) {
+    const zone = doc.createElement('div');
+    if (cls) zone.setAttribute('class', cls);
+    zone.computed = { borderTopStyle: 'dashed' };
+    let created = null;
+    const input = makeInput();
+    zone.appendChild(input);
+    if (labelFor) {
+      input.setAttribute('id', 'vid');
+      const label = doc.createElement('label');
+      label.setAttribute('for', 'vid');
+      label.appendChild(new TextNode(text || 'Choose video'));
+      zone.appendChild(label);
+    } else if (text != null) {
+      const btn = pointer ? doc.createElement('div') : doc.createElement('button');
+      if (pointer) btn.computed = { cursor: 'pointer' };
+      btn.appendChild(new TextNode(text));
+      zone.appendChild(btn);
+      created = btn;
+    }
+    doc.body.appendChild(zone);
+    const btn = created || zone.querySelector('button, [role="button"]');
+    if (wired && btn) btn.addEventListener('click', () => input.click(), false);
+    if (extra) extra(zone);
+    return { zone, input, btn };
   }
-  doc.body.appendChild(zone);
-  const btn = zone.querySelector('button');
-  if (wired && btn) btn.addEventListener('click', () => input.click(), false);
-  if (extra) extra(zone);
-  return { zone, input, btn };
-}
+
+  // Regression: a wrapper whose class merely contains "upload" is NOT a control.
+  // Before the fix the attrs layer matched [class*="upload"], so openPicker()
+  // clicked the inert wrapper and the file dialog never opened.
+  async function wrapperUploadCase() {
+    load();
+    const fx = uploadPage({ text: 'Select video', cls: 'upload-container' });
+    fx.btn.computed = { cursor: 'pointer' };
+    await decorateWait();
+    let clicked = null;
+    fx.btn.addEventListener('click', () => { clicked = 'btn'; }, false);
+    fx.input.pickHandler = () => { clicked = 'input'; };
+    overlay().click();
+    await settle(3);
+    record('1-wrapper-class', 'upload-class wrapper is never the click handle',
+      clicked === 'btn', 'handle=' + clicked);
+  }
+
+  // A pointer-styled div acting as the button (no button element): the text
+  // hint layer must find the div itself, not the inert upload wrapper.
+  async function pointerDivCase() {
+    load();
+    const fx = uploadPage({ text: 'Select video', cls: 'upload-container', pointer: true });
+    await decorateWait();
+    let clicked = null;
+    fx.btn.addEventListener('click', () => { clicked = 'btn'; }, false);
+    fx.input.pickHandler = () => { clicked = 'input'; };
+    overlay().click();
+    await settle(3);
+    record('1-pointer-div', 'pointer div with text hint opens the dialog',
+      clicked === 'btn', 'handle=' + clicked);
+  }
 
 // ---------------------------------------------------------------------------
 // cases
@@ -604,6 +643,8 @@ async function run() {
   }
   await discoverCase('1-icon', 'icon-only button -> input is the handle',
     () => uploadPage({ text: null }), { who: 'input', layer: 'input' });
+  await wrapperUploadCase();
+  await pointerDivCase();
 
   // ---- 2. delivery -------------------------------------------------------
   {

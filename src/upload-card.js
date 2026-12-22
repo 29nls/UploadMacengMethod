@@ -341,13 +341,22 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
      Ordered layers; the first one that yields an element wins. Every layer is
      individually safe (a miss returns null, never throws into the page):
        own   : our own overlay/card - never the page's button (regression guard)
-       attrs : nearest clickable ancestor of input[type=file] (accept video)
        label : label[for=<input id>] of that input
-       zone  : clickable element inside the upload zone matching a text/label hint
-       e2e   : [data-e2e*="upload"]-style attribute as a hint only
-     No input at all -> icon-only layouts fall back to the input (or none) as
-     the handle; the overlay always calls openPicker(), which clicks the input. */
-  const CLICKABLE = 'button, label, [role="button"], [data-e2e*="upload" i], [class*="upload" i]';
+       attrs : nearest real control (button/label/role=button/a/summary) around the input
+       zone  : control or pointer-styled leaf inside the upload zone matching a text hint
+       e2e   : [data-e2e*="upload"]-style attribute, only on a real control
+     A wrapper whose class merely contains "upload" is never a control: clicking
+     it does nothing, and on TikTok Studio that wrapper sits directly around the
+     input, so it used to swallow the click. No input -> the handle is the input
+     itself (or none); openPicker() then clicks the input directly. */
+  const CLICKABLE = 'button, label, [role="button"], a[href], summary';
+  const CONTROL = 'button, label, [role="button"], a[href], summary, input[type="file"]';
+  function isControl(el) {
+    try { return !!el && el.nodeType === 1 && el.matches(CONTROL); } catch (_) { return false; }
+  }
+  function pointerLike(el) {
+    try { return getComputedStyle(el).cursor === 'pointer'; } catch (_) { return false; }
+  }
   const BTN_TEXT = /pilih video|select video|choose video|unggah video|upload video|vídeo|vidéo|video hochladen|uw video|carica video|動画を選択|视频|上傳|上传|동영상|видео/i;
   const UPLOAD_ATTR = '[data-e2e*="upload" i], [data-testid*="upload" i], [aria-label*="upload" i], [aria-label*="unggah" i], [title*="upload" i], [title*="unggah" i]';
   // Our own overlay/card, and anything inside it, is never the page's button.
@@ -361,6 +370,20 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   function clickableIn(el) {
     const found = closestAny(el, CLICKABLE);
     return found && found !== document.body && !inOwn(found) ? found : null;
+  }
+  // Deepest text/hint match inside the zone that also looks clickable. Covers
+  // div/span buttons with a click handler but no button role.
+  function textHit(root) {
+    let best = null;
+    let all;
+    try { all = Array.from(root.querySelectorAll('*')); } catch (_) { return null; }
+    for (const el of all) {
+      if (inOwn(el) || !visible(el) || !pointerLike(el)) continue;
+      const t = String(el.textContent || '').trim() + ' ' + hintText(el);
+      if (!BTN_TEXT.test(t)) continue;
+      if (!best || (best.contains && best.contains(el))) best = el;
+    }
+    return best;
   }
   function isButtonish(el) {
     try { if (el.matches('button, [role="button"]')) return true; } catch (_) { return false; }
@@ -398,12 +421,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         const t = String(el.textContent || '').trim() + ' ' + hintText(el);
         if (BTN_TEXT.test(t)) return hit('zone', el, input);
       }
+      const leaf = textHit(zone);
+      if (leaf) return hit('zone', leaf, input);
     }
     // e2e: attribute hints only, and never taken as the sole signal - the
     // attribute must sit on a clickable element, not merely near the drop area.
     try {
       for (const el of Array.from(document.querySelectorAll(UPLOAD_ATTR))) {
-        if (inOwn(el) || !isButtonish(el) || !visible(el)) continue;
+        if (inOwn(el) || !isControl(el) || !visible(el)) continue;
         return hit('e2e', el, input);
       }
     } catch (_) {}
@@ -609,8 +634,9 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   }
 
   function openPicker() {
-    // A real click on TikTok's own button/label keeps its internal state normal;
-    // icon-only layouts have no such element and go straight to the input.
+    // Every element discoverButton() returns is a real control or a pointer
+    // target with an upload text hint; wrappers are never returned. Clicking it
+    // keeps TikTok's own state machine normal, and the input is the fallback.
     if (nativeBtn && nativeBtn.isConnected) { nativeBtn.click(); return; }
     const found = discoverButton();
     if (found && found.el && found.el.isConnected) { found.el.click(); return; }
