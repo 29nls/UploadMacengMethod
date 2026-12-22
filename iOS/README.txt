@@ -350,3 +350,20 @@ v1.14.0 - Konversi HDR offline dengan akselerasi GPU (WebCodecs HEVC Main10)
 - Test baru tools/test-hdr.mjs (25 kasus) mencakup math warna, I420P10, payload/SEI
   HDR10+, box HDR/DV, injeksi NAL, dan encode end-to-end dengan WebCodecs tiruan.
 - Versi manifest dan footer: v1.14.0.
+
+
+=====================================================================
+v1.15.0 - Kembali 100% lokal di browser; server menjadi opsi lanjutan
+=====================================================================
+- Default `macengServerUrl` sekarang kosong: video diproses lokal di browser
+  (patcher MP4/MOV, FFmpeg.wasm/WebCodecs re-encode, HDR hardware). Tidak ada
+  video yang dikirim ke mana pun.
+- Build kembali menyertakan modul inti lokal (patcher.js, meta.js, hdr.js,
+  hdr-meta.js, webcodecs.js, reencode.js) dan vendor/ffmpeg di kedua varian.
+- Pengaturan: kolom URL server bisa dikosongkan untuk mode lokal; nilai lama
+  `http://127.0.0.1:8787` otomatis dianggap mode lokal. Tombol Simpan/Uji
+  menampilkan status mode lokal saat URL kosong.
+- Halaman Pengaturan dan popup menjelaskan pemrosesan lokal sebagai default;
+  server (lokal/VPS) tetap tersedia sebagai opsi lanjutan dengan token Bearer.
+- host_permissions statis localhost dihapus; izin server diminta saat diisi.
+- Versi manifest dan footer: v1.15.0.

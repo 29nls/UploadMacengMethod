@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "UploadMacengMethod Local",
-  "version": "1.14.0",
-  "description": "UploadMacengMethod v1.14: server-side MP4 faststart patch, HQ re-encode, HDR conversion, and TikTok Studio upload card.",
+  "version": "1.15.0",
+  "description": "UploadMacengMethod v1.14: browser-local MP4 faststart patch, GPU WebCodecs HDR encode, and FFmpeg fallback for TikTok Studio.",
   "minimum_chrome_version": "111",
   "action": {
     "default_title": "UploadMacengMethod",
@@ -31,9 +31,7 @@
   "host_permissions": [
     "https://*.tiktok.com/*",
     "https://tiktok.com/*",
-    "https://api.telegram.org/*",
-    "http://127.0.0.1/*",
-    "http://localhost/*"
+    "https://api.telegram.org/*"
   ],
   "content_scripts": [
     {
@@ -54,6 +52,12 @@
       ],
       "js": [
         "server-client.js",
+        "patcher.js",
+        "meta.js",
+        "hdr.js",
+        "hdr-meta.js",
+        "webcodecs.js",
+        "reencode.js",
         "sign-setting.js",
         "normalize-setting.js",
         "desktop-setting.js",
@@ -70,7 +74,12 @@
     {
       "resources": [
         "server-host.html",
-        "server-host.js"
+        "server-host.js",
+        "ffmpeg-worker.js",
+        "vendor/ffmpeg/ffmpeg-core.js",
+        "vendor/ffmpeg/ffmpeg-core.wasm",
+        "ffmpeg-host.html",
+        "ffmpeg-host.js"
       ],
       "matches": [
         "https://*.tiktok.com/*"

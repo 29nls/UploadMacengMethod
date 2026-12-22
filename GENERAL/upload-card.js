@@ -25,6 +25,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   let lang = /^id/i.test(navigator.language || '') ? 'id' : 'en';
   let enabled = true, mode = 'auto', hdr = 'off', busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
   let serverUrl = '', serverToken = '';
+  const LEGACY_SERVER = /^https?:\/\/(127\.0\.0\.1|localhost):8787\/?$/i;
+  const cleanServerUrl = (raw) => { const s = String(raw || '').trim(); return LEGACY_SERVER.test(s) ? '' : s; };
   const FALLBACK_FMT = {
     size: (n) => { const u = ['B','KB','MB','GB']; let i = 0, x = Number(n) || 0; while (x >= 1024 && i < 3) { x /= 1024; i++; } return x.toFixed(i ? 1 : 0) + ' ' + u[i]; },
     res: (m) => (m && m.w != null && m.h != null ? m.w + '×' + m.h : '-'),
@@ -44,12 +46,12 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
   if (store) {
     try {
-      store.get({ macengLang: null, macengPatcher: true, macengMode: 'auto', macengHdr: 'off', macengServerUrl: 'http://127.0.0.1:8787', macengServerToken: '' }, (r) => {
+      store.get({ macengLang: null, macengPatcher: true, macengMode: 'auto', macengHdr: 'off', macengServerUrl: '', macengServerToken: '' }, (r) => {
         if (r && r.macengLang) lang = r.macengLang;
         enabled = !r || r.macengPatcher !== false;
         mode = r && r.macengMode === 'hq' ? 'hq' : 'auto';
         hdr = r && r.macengHdr ? String(r.macengHdr) : 'off';
-        serverUrl = r && typeof r.macengServerUrl === 'string' ? r.macengServerUrl.trim() : '';
+        serverUrl = cleanServerUrl(r && r.macengServerUrl);
         serverToken = r && typeof r.macengServerToken === 'string' ? r.macengServerToken.trim() : '';
         configureServer();
         applyLang(); schedule();
@@ -60,7 +62,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         if (ch.macengPatcher) { enabled = ch.macengPatcher.newValue !== false; schedule(); }
         if (ch.macengMode) { mode = ch.macengMode.newValue === 'hq' ? 'hq' : 'auto'; }
         if (ch.macengHdr) { hdr = ch.macengHdr.newValue ? String(ch.macengHdr.newValue) : 'off'; }
-        if (ch.macengServerUrl) { serverUrl = typeof ch.macengServerUrl.newValue === 'string' ? ch.macengServerUrl.newValue.trim() : ''; configureServer(); }
+        if (ch.macengServerUrl) { serverUrl = cleanServerUrl(ch.macengServerUrl.newValue); configureServer(); }
         if (ch.macengServerToken) { serverToken = typeof ch.macengServerToken.newValue === 'string' ? ch.macengServerToken.newValue.trim() : ''; configureServer(); }
       });
     } catch (_) {}

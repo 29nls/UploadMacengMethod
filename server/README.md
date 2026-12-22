@@ -17,7 +17,7 @@ Cek kesehatan:
 curl -s http://127.0.0.1:8787/health | jq .
 ```
 
-Ekstensi default memakai `http://127.0.0.1:8787`. Buka **Pengaturan → Processing server**, klik **Test connection**.
+Ekstensi secara default memproses video lokal di browser dan tidak memakai server. Untuk memakai server ini, isi URL-nya di **Pengaturan → Processing server**, lalu klik **Test connection**.
 
 ## Pakai dari website (upload.maceng.my.id)
 

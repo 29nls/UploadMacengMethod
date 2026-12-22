@@ -634,7 +634,7 @@ async function run() {
   {
     const calls = [];
     const env = load({
-      serverUrl: 'http://127.0.0.1:8787',
+      serverUrl: 'https://api.example.com',
       server: {
         configure: (c) => calls.push(c),
         run: async (file, opts) => {
@@ -662,6 +662,42 @@ async function run() {
       && card && card.dataset.state === 'done'
       && env.sentMessages.some((m) => m && m.type === 'MACENG_TELEGRAM_UPLOAD'),
       'calls=' + JSON.stringify(calls) + ' state=' + (card && card.dataset.state) + ' delivered=' + (delivered && delivered.bytes && delivered.bytes.length));
+  }
+  {
+    // Default install (no macengServerUrl stored) must process in the browser even
+    // when a server client happens to be present.
+    const calls = [];
+    const env = load({
+      server: { configure: () => {}, run: async () => { calls.push('server'); throw new Error('server should not run'); } },
+    });
+    const fx = uploadPage({ text: 'Select video' });
+    fx.input.pickHandler = () => pick(fx.input, 'local.mp4');
+    await decorateWait();
+    overlay().click();
+    await settle(40);
+    const card = doc.querySelector('.maceng-card');
+    record('2-local-default', 'without server URL video is processed locally and server is never called',
+      calls.length === 0 && filesOf(fx.input).length === 1 && filesOf(fx.input)[0] === 'local.mp4'
+      && card && card.dataset.state === 'done',
+      'calls=' + JSON.stringify(calls) + ' state=' + (card && card.dataset.state) + ' files=' + JSON.stringify(filesOf(fx.input)));
+  }
+  {
+    // Older builds saved http://127.0.0.1:8787 as the server default; that value
+    // must now resolve to browser-local mode instead of silently using a server.
+    const calls = [];
+    const env = load({
+      serverUrl: 'http://127.0.0.1:8787',
+      server: { configure: () => {}, run: async () => { calls.push('server'); throw new Error('server should not run'); } },
+    });
+    const fx = uploadPage({ text: 'Select video' });
+    fx.input.pickHandler = () => pick(fx.input, 'legacy.mp4');
+    await decorateWait();
+    overlay().click();
+    await settle(40);
+    const card = doc.querySelector('.maceng-card');
+    record('2-legacy-server-local', 'legacy 127.0.0.1:8787 default resolves to local processing',
+      calls.length === 0 && card && card.dataset.state === 'done',
+      'calls=' + JSON.stringify(calls) + ' state=' + (card && card.dataset.state));
   }
   {
     // Telegram notification must be requested exactly once, only after a successful

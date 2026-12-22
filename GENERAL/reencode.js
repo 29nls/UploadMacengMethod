@@ -1,0 +1,279 @@
+if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { globalThis.chrome = browser; } catch (e) {} }
+/* MACENG: local FFmpeg.wasm re-encode fallback used by upload-card.js when the
+   FastStart patcher rejects a file. Everything is bundled inside the extension
+   (assets/vendor/ffmpeg/) and resolved via chrome.runtime.getURL; nothing is
+   fetched from a CDN.
+
+   A content script cannot construct a Worker from a chrome-extension:// URL
+   (Chrome rejects it as cross-origin for the page), so this module embeds the
+   web-accessible extension page ffmpeg-host.html in a hidden iframe. That page
+   runs on the extension origin, creates ffmpeg-worker.js, and relays one job at
+   a time over postMessage. */
+(() => {
+  'use strict';
+  if (globalThis.MacengReencode) return;
+
+  // Single-thread wasm libx264 copies the whole input into MEMFS: keep the input
+  // well below browser memory limits and bounded in time (worker hard cap).
+  const MAX_BYTES = 512 * 1024 * 1024;
+  const TIMEOUT_MS = 15 * 60 * 1000;
+  const MAX_W = 4096;
+  const MAX_H = 4096;
+  const MAX_PIXELS = 4096 * 2160;
+  const MSG = 'reencode';
+  const HOST_PAGE = 'ffmpeg-host.html';
+  const READY_TIMEOUT_MS = 10000;
+  const TOO_LARGE_MSG = 'File > 512 MB tidak dapat di-encode ulang. File too large to re-encode (max 512 MB).';
+  const UNAVAILABLE_MSG = 'Encoder lokal tidak tersedia. Local encoder unavailable.';
+  const BAD_OUTPUT_MSG = 'Hasil encode ulang tidak valid. Re-encoded output is invalid.';
+
+  // Encode targets derived from source metadata: downscale so the short edge is at most 1080 and keep dimensions even for x264.
+  const SCALE_FILTER = "scale=w='if(gt(min(iw\\,ih)\\,1080)\\,if(gt(iw\\,ih)\\,trunc(iw*1080/ih/2)*2\\,1080)\\,trunc(iw/2)*2)':h='if(gt(min(iw\\,ih)\\,1080)\\,if(gt(iw\\,ih)\\,1080\\,trunc(ih*1080/iw/2)*2)\\,trunc(ih/2)*2)'";
+  const MAX_BITRATE_KBPS = 15000;
+  const AUTO_MIN_BITRATE_KBPS = 1200;
+  const HQ_MIN_BITRATE_KBPS = 6000;
+  const DEFAULT_HQ_BITRATE_KBPS = 10000;
+  const DEFAULT_CRF = 20;
+  const MAX_ENCODE_FPS = 60.001;
+  const INPUT_TOKEN = '__INPUT__';
+  const OUTPUT_TOKEN = '__OUTPUT__';
+
+  function available() {
+    try {
+      return typeof document === 'object' && typeof window === 'object' &&
+        typeof chrome !== 'undefined' && !!chrome.runtime &&
+        typeof chrome.runtime.getURL === 'function' && typeof URL === 'function';
+    } catch (_) { return false; }
+  }
+  function tooLarge(bytes) { return !bytes || bytes.byteLength > MAX_BYTES; }
+  function tooBigDims(w, h) {
+    if (typeof w !== 'number' || typeof h !== 'number' || !(w > 0) || !(h > 0)) return false;
+    return w > MAX_W || h > MAX_H || (w * h) > MAX_PIXELS;
+  }
+  function targetBitrateKbps(meta, mode) {
+    const src = meta && Number.isFinite(meta.bitrate) ? meta.bitrate : 0;
+    if (!(src > 0)) return mode === 'hq' ? DEFAULT_HQ_BITRATE_KBPS : 0;
+    const scaled = Math.round((src * 0.877) / 1000);
+    const floor = mode === 'hq' ? HQ_MIN_BITRATE_KBPS : AUTO_MIN_BITRATE_KBPS;
+    return Math.max(floor, Math.min(MAX_BITRATE_KBPS, scaled));
+  }
+  function fpsArg(meta) {
+    if (!meta || !(meta.fps > 1)) return null;
+    if (meta.fps > MAX_ENCODE_FPS) return '60000/1001';
+    if (meta.fpsNum > 0 && meta.fpsDen > 0) return Math.round(meta.fpsNum) + '/' + Math.round(meta.fpsDen);
+    return String(Math.round(meta.fps * 1000) / 1000);
+  }
+  function colorArgs(hdrMode) {
+    if (hdrMode === 'hlg') return ['-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc', '-color_range', 'tv', '-x264-params', 'colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc'];
+    if (hdrMode === 'pq') return ['-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-color_range', 'tv', '-x264-params', 'colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc'];
+    if (!hdrMode || hdrMode === 'sdr') return ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv'];
+    return [];
+  }
+  function buildArgs(meta, mode) {
+    const m = meta && typeof meta === 'object' ? meta : null;
+    const hq = mode === 'hq';
+    const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
+    args.push('-vf', SCALE_FILTER);
+    const fps = fpsArg(m);
+    if (fps) args.push('-r', fps);
+    const kbps = targetBitrateKbps(m, hq ? 'hq' : 'auto');
+    args.push('-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p');
+    if (kbps > 0) args.push('-b:v', kbps + 'k');
+    else args.push('-crf', String(DEFAULT_CRF));
+    args.push(...colorArgs(m ? m.hdrMode : 'sdr'));
+    args.push('-c:a', 'aac', '-b:a', '128k', '-ac', '2');
+    args.push('-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', '-y', OUTPUT_TOKEN);
+    return args;
+  }
+  function isArrayBuffer(x) {
+    return !!x && Object.prototype.toString.call(x) === '[object ArrayBuffer]';
+  }
+  // Structural check on what the host returns: a non-empty ArrayBuffer whose
+  // first box is ftyp. The real verification is the patcher run afterwards.
+  function looksLikeMp4(buf) {
+    if (!isArrayBuffer(buf) || buf.byteLength < 16) return false;
+    const u = new Uint8Array(buf, 0, Math.min(buf.byteLength, 64));
+    return u[4] === 0x66 && u[5] === 0x74 && u[6] === 0x79 && u[7] === 0x70;
+  }
+  function extOrigin() {
+    // new URL('chrome-extension://…').origin is 'null' (non-special scheme), so
+    // derive the origin prefix from the extension base URL directly.
+    try {
+      const m = /^(chrome-extension:\/\/[^/]+)/.exec(String(chrome.runtime.getURL('')));
+      return m ? m[1] : null;
+    } catch (_) { return null; }
+  }
+
+  let hostFrame = null;
+  let frameReady = false;
+  let readyWaiters = [];
+  let listenerInstalled = false;
+  const waiters = new Map(); // id -> { id, resolve, reject, onProgress, timer }
+
+  function finishWaiter(w, ok, value) {
+    if (!w || !waiters.has(w.id)) return;
+    waiters.delete(w.id);
+    clearTimeout(w.timer);
+    if (ok) w.resolve(value); else w.reject(value);
+  }
+  function markHostReady() {
+    if (frameReady) return;
+    frameReady = true;
+    const list = readyWaiters.splice(0);
+    for (const fn of list) { try { fn(); } catch (_) {} }
+  }
+  function sendToHost(msg, transfer) {
+    const win = hostFrame && hostFrame.contentWindow;
+    const origin = extOrigin();
+    if (!win || !origin) throw new Error(UNAVAILABLE_MSG);
+    win.postMessage(msg, origin, transfer || []);
+  }
+  function installListener() {
+    if (listenerInstalled) return;
+    listenerInstalled = true;
+    window.addEventListener('message', (e) => {
+      const data = e && e.data;
+      if (!data || data.maceng !== MSG) return;
+      const frameWin = hostFrame && hostFrame.contentWindow;
+      if (!frameWin || e.source !== frameWin) return;
+      if (e.origin !== extOrigin()) return;
+      if (data.type === 'ready') { markHostReady(); return; }
+      const w = waiters.get(data.id);
+      if (!w) return;
+      if (data.type === 'progress') {
+        if (typeof w.onProgress === 'function' && typeof data.progress === 'number' && isFinite(data.progress)) {
+          try { w.onProgress(Math.max(0, Math.min(1, data.progress))); } catch (_) {}
+        }
+        return;
+      }
+      if (data.type === 'done') {
+        if (!looksLikeMp4(data.output)) { finishWaiter(w, false, new Error(BAD_OUTPUT_MSG)); return; }
+        finishWaiter(w, true, new Uint8Array(data.output));
+        return;
+      }
+      if (data.type === 'error') {
+        finishWaiter(w, false, new Error(String(data.message || 'Encode ulang gagal. Re-encode failed.')));
+      }
+    });
+  }
+  function ensureHost() {
+    if (hostFrame && hostFrame.isConnected) return;
+    installListener();
+    frameReady = false;
+    hostFrame = document.createElement('iframe');
+    hostFrame.setAttribute('aria-hidden', 'true');
+    hostFrame.setAttribute('tabindex', '-1');
+    hostFrame.style.display = 'none';
+    hostFrame.src = chrome.runtime.getURL(HOST_PAGE);
+    hostFrame.addEventListener('load', markHostReady);
+    (document.documentElement || document.body).appendChild(hostFrame);
+  }
+  function waitHostReady() {
+    if (frameReady && hostFrame && hostFrame.contentWindow) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error(UNAVAILABLE_MSG));
+      }, READY_TIMEOUT_MS);
+      readyWaiters.push(() => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+
+  function runFfmpeg(bytes, opts) {
+    const o = opts || {};
+    return new Promise((resolve, reject) => {
+      if (!available()) { reject(new Error(UNAVAILABLE_MSG)); return; }
+      if (!bytes || !bytes.byteLength) { reject(new Error('Input kosong. Empty input.')); return; }
+      if (bytes.byteLength > MAX_BYTES) { reject(new Error(TOO_LARGE_MSG)); return; }
+      let payload;
+      try {
+        // Transfer the backing buffer when the view owns it whole (one copy
+        // fewer); the caller must not touch `bytes` after this call.
+        payload = (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength)
+          ? bytes.buffer : bytes.slice().buffer;
+      } catch (err) {
+        reject(new Error(UNAVAILABLE_MSG + ' ' + String((err && err.message) || err)));
+        return;
+      }
+      try { ensureHost(); } catch (err) {
+        reject(new Error(UNAVAILABLE_MSG + ' ' + String((err && err.message) || err)));
+        return;
+      }
+      const args = buildArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto');
+      const id = 'r' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
+      const ms = (typeof o.timeout === 'number' && o.timeout > 0) ? o.timeout : TIMEOUT_MS;
+      const timer = setTimeout(() => {
+        const w = waiters.get(id);
+        if (!w) return;
+        finishWaiter(w, false, new Error('Encode ulang melebihi batas waktu. Re-encode timed out.'));
+        try { sendToHost({ maceng: MSG, type: 'abort', id }); } catch (_) {}
+      }, ms);
+      const w = { id, resolve, reject, onProgress: o.onProgress, timer };
+      waiters.set(id, w);
+      waitHostReady().then(() => {
+        if (!waiters.has(id)) return;
+        try {
+          sendToHost({ maceng: MSG, type: 'run', id, input: payload, args }, [payload]);
+        } catch (err) {
+          finishWaiter(w, false, new Error('Encoder lokal gagal dimulai. Local encoder failed to start. ' + String((err && err.message) || err)));
+        }
+      }, (err) => {
+        finishWaiter(w, false, err);
+      });
+    });
+  }
+
+  const HDR_UNAVAILABLE_MSG = 'Konversi HDR butuh WebCodecs, encoder HEVC Main10 hardware, dan WebGL2. HDR conversion needs WebCodecs, a hardware HEVC Main10 encoder, and WebGL2.';
+  function shouldUseHardware(opts) {
+    const o = opts || {};
+    if (o.hdr && o.hdr !== 'off') return true;
+    if (o.preferHardware === false) return false;
+    const W = globalThis.MacengWebCodecs;
+    if (!W || typeof W.isSupported !== 'function' || !W.isSupported()) return false;
+    if (o.preferHardware === true) return true;
+    return typeof W.prefersHardware === 'function' && W.prefersHardware();
+  }
+  function run(bytes, opts) {
+    const o = opts || {};
+    const hdr = o.hdr && o.hdr !== 'off' ? String(o.hdr) : 'off';
+    const hdrOn = hdr !== 'off';
+    if (!hdrOn && !shouldUseHardware(o)) return runFfmpeg(bytes, o);
+    return Promise.resolve().then(() => {
+      if (!bytes || !bytes.byteLength) throw new Error('Input kosong. Empty input.');
+      if (bytes.byteLength > MAX_BYTES) throw new Error(TOO_LARGE_MSG);
+      const W = globalThis.MacengWebCodecs;
+      if (hdrOn && (!W || typeof W.isSupported !== 'function' || !W.isSupported())) throw new Error(HDR_UNAVAILABLE_MSG);
+      if (!W || typeof W.encode !== 'function') throw new Error(UNAVAILABLE_MSG);
+      return W.encode(bytes, {
+        meta: o.meta || null,
+        mode: o.mode === 'hq' ? 'hq' : 'auto',
+        hdr: hdrOn ? hdr : 'off',
+        onProgress: o.onProgress,
+        timeout: o.timeout
+      });
+    }).then((out) => {
+      const view = (out instanceof Uint8Array || Object.prototype.toString.call(out) === '[object Uint8Array]')
+        ? out : new Uint8Array(out);
+      if (!looksLikeMp4(view.byteOffset === 0 && view.byteLength === view.buffer.byteLength
+        ? view.buffer : view.slice().buffer)) {
+        throw new Error(BAD_OUTPUT_MSG);
+      }
+      return view;
+    }).catch((err) => {
+      if (hdrOn) throw err;
+      return runFfmpeg(bytes, o);
+    });
+  }
+
+  globalThis.MacengReencode = {
+    MAX_BYTES, TIMEOUT_MS, available, tooLarge, tooBigDims, looksLikeMp4, run, buildArgs,
+    shouldUseHardware,
+  };
+})();

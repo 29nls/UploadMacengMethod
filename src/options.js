@@ -30,15 +30,16 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       desktopOnDesc: 'Optional: spoof the desktop User-Agent for tiktok.com main-frame requests so Studio opens in desktop layout on mobile browsers. Off by default. Reload TikTok Studio after changing.',
       desktopOffDesc: 'Not needed on desktop browsers.',
       toggleOn: 'On', toggleOff: 'Off',
-      serverLabel: 'Processing server',
-      serverTitle: 'Server-side processing',
-      serverDesc: 'Videos are uploaded to this server for patching, re-encoding, and HDR conversion. The method runs on the server, not in this extension. Default is http://127.0.0.1:8787; use your VPS URL later.',
+      serverLabel: 'Processing server (optional)',
+      serverTitle: 'Optional processing server',
+      serverDesc: 'Leave empty to process videos locally in this browser. Fill this only when you want processing to run on an UploadMacengMethod server; the method then runs on that server, not in this extension.',
       serverUrlLabel: 'Server URL',
       serverTokenLabel: 'Server token (optional)',
       serverSaveText: 'Save',
       serverTestText: 'Test connection',
-      serverHelp: 'Keep the server URL reachable from this browser. For a VPS use https:// and set MACENG_SERVER_TOKEN on the server; enter the same token here.',
+      serverHelp: 'Leave empty for local processing. If filled, the URL must be reachable from this browser; for a VPS use https://, set MACENG_SERVER_TOKEN on the server, and enter the same token here.',
       serverSaved: 'Saved.',
+      serverLocal: 'Server URL is empty: videos are processed locally in this browser.',
       serverInvalid: 'Enter a valid http(s) server URL.',
       serverTesting: 'Testing…',
       serverOk: 'Connected: ',
@@ -58,11 +59,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       tgTestSent: 'Test sent to Telegram.',
       tgTestFail: 'Test failed: ',
       aboutLabel: 'About',
-      aboutDesc: 'A server-side faststart converter for MP4, MOV, and MKV with encoder metadata update, re-encode fallback, HDR conversion, and an atom/metadata analyzer for TikTok Studio.',
-      localTitle: 'Server video processing',
-      localDesc: 'Video processing runs on the configured UploadMacengMethod server (default http://127.0.0.1:8787). MP4, MOV, and MKV inputs are accepted; output is MP4. Only when Telegram notification is enabled, a short upload notice is sent to api.telegram.org.',
+      aboutDesc: 'A browser-local faststart converter for MP4, MOV, and MKV with encoder metadata update, re-encode fallback, HDR conversion, and an atom/metadata analyzer for TikTok Studio.',
+      localTitle: 'Local video processing',
+      localDesc: 'Videos are processed in this browser by default: MP4/MOV patching, FFmpeg.wasm or WebCodecs re-encode, and hardware HDR conversion. If an optional processing server URL is set in Settings, videos are sent there instead. Only when Telegram notification is enabled, a short upload notice is sent to api.telegram.org.',
       patchTitle: 'Video patcher',
-      patchDesc: 'Converts MKV or applies faststart on the processing server during TikTok Studio upload, with server re-encode fallback when a file cannot be patched, plus an HQ Encode mode.',
+      patchDesc: 'Applies faststart in this browser during TikTok Studio upload, with local re-encode fallback when a file cannot be patched (MKV included) and an HQ Encode mode. Uses the processing server only when one is configured.',
       analysisTitle: 'Atom analysis',
       analysisDesc: 'Analyzes MP4 atoms & metadata before upload and shows compact warnings.',
       cleanTitle: 'Metadata cleaning',
@@ -76,7 +77,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       permLabel: 'Permissions',
       permStorageDesc: 'Saves your language, Uploader toggle, encode mode, HDR conversion, caption signature, publish normalization, desktop mode, Telegram notification settings, and the processing server URL/token (stored in this browser profile).',
       permDnrDesc: 'Applies the opt-in desktop User-Agent rule (main frame only) on mobile browsers.',
-      permHostDesc: 'Content scripts run on TikTok only; the local processing server origin may also be contacted for video processing.',
+      permHostDesc: 'Content scripts run on TikTok only. Optional server and Telegram origins are requested only when you enable those features.',
       permTgDesc: 'Sends the opt-in Telegram upload notification to api.telegram.org only when enabled.',
       disclaimer: 'Not affiliated with, sponsored by, or endorsed by TikTok. Only upload content you own or have permission to use, and comply with TikTok’s Terms of Service and Community Guidelines.',
       credits: 'By MACENG.'
@@ -108,15 +109,16 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       desktopOnDesc: 'Opsional: palsukan User-Agent desktop untuk request main-frame tiktok.com agar Studio terbuka dalam layout desktop di browser HP. Default mati. Muat ulang TikTok Studio setelah mengubah.',
       desktopOffDesc: 'Tidak diperlukan di browser desktop.',
       toggleOn: 'Aktif', toggleOff: 'Nonaktif',
-      serverLabel: 'Server pemrosesan',
-      serverTitle: 'Pemrosesan di server',
-      serverDesc: 'Video diunggah ke server ini untuk patch, encode ulang, dan konversi HDR. Method berjalan di server, bukan di ekstensi. Default http://127.0.0.1:8787; nanti isi URL VPS Anda.',
+      serverLabel: 'Server pemrosesan (opsional)',
+      serverTitle: 'Server pemrosesan opsional',
+      serverDesc: 'Biarkan kosong untuk memproses video secara lokal di browser ini. Isi hanya jika Anda ingin pemrosesan berjalan di server UploadMacengMethod; method kemudian berjalan di server tersebut, bukan di ekstensi.',
       serverUrlLabel: 'URL server',
       serverTokenLabel: 'Token server (opsional)',
       serverSaveText: 'Simpan',
       serverTestText: 'Uji koneksi',
-      serverHelp: 'Pastikan URL server dapat diakses dari browser ini. Untuk VPS gunakan https:// dan set MACENG_SERVER_TOKEN di server; masukkan token yang sama di sini.',
+      serverHelp: 'Kosongkan untuk pemrosesan lokal. Jika diisi, URL harus dapat diakses dari browser ini; untuk VPS gunakan https://, set MACENG_SERVER_TOKEN di server, dan masukkan token yang sama di sini.',
       serverSaved: 'Tersimpan.',
+      serverLocal: 'URL server kosong: video diproses lokal di browser ini.',
       serverInvalid: 'Masukkan URL server http(s) yang valid.',
       serverTesting: 'Menguji…',
       serverOk: 'Terhubung: ',
@@ -136,11 +138,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       tgTestSent: 'Tes terkirim ke Telegram.',
       tgTestFail: 'Tes gagal: ',
       aboutLabel: 'Tentang',
-      aboutDesc: 'Konverter faststart sisi server untuk MP4, MOV, dan MKV dengan pembaruan metadata encoder, fallback re-encode, konversi HDR, dan analisis atom/metadata untuk TikTok Studio.',
-      localTitle: 'Pemrosesan video di server',
-      localDesc: 'Pemrosesan video berjalan di server UploadMacengMethod yang dikonfigurasi (default http://127.0.0.1:8787). Input MP4, MOV, dan MKV diterima; hasil berupa MP4. Hanya saat notifikasi Telegram diaktifkan, pesan upload singkat dikirim ke api.telegram.org.',
+      aboutDesc: 'Konverter faststart lokal di browser untuk MP4, MOV, dan MKV dengan pembaruan metadata encoder, fallback re-encode, konversi HDR, dan analisis atom/metadata untuk TikTok Studio.',
+      localTitle: 'Pemrosesan video lokal',
+      localDesc: 'Video diproses di browser ini secara default: patch MP4/MOV, encode ulang FFmpeg.wasm atau WebCodecs, dan konversi HDR hardware. Jika URL server pemrosesan opsional diisi di Pengaturan, video dikirim ke server itu. Hanya saat notifikasi Telegram diaktifkan, pesan upload singkat dikirim ke api.telegram.org.',
       patchTitle: 'Patcher video',
-      patchDesc: 'Mengubah MKV atau memasang faststart di server pemrosesan saat upload di TikTok Studio, dengan fallback re-encode di server jika file tidak bisa di-patch, plus mode HQ Encode.',
+      patchDesc: 'Memasang faststart di browser ini saat upload di TikTok Studio, dengan fallback encode ulang lokal jika file tidak bisa di-patch (termasuk MKV) plus mode HQ Encode. Server pemrosesan hanya dipakai jika dikonfigurasi.',
       analysisTitle: 'Analisis atom',
       analysisDesc: 'Menganalisis atom MP4 & metadata sebelum upload dan menampilkan peringatan ringkas.',
       cleanTitle: 'Pembersihan metadata',
@@ -154,7 +156,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       permLabel: 'Izin',
       permStorageDesc: 'Menyimpan bahasa, toggle Uploader, mode encode, konversi HDR, signature caption, normalisasi payload publish, mode desktop, pengaturan notifikasi Telegram, dan URL/token server pemrosesan (disimpan di profil browser ini).',
       permDnrDesc: 'Memasang aturan User-Agent desktop opsional (main-frame saja) di browser HP.',
-      permHostDesc: 'Content script hanya berjalan di TikTok; origin server pemrosesan lokal juga dapat dihubungi untuk memproses video.',
+      permHostDesc: 'Content script hanya berjalan di TikTok. Origin server opsional dan Telegram hanya diminta saat fitur tersebut Anda aktifkan.',
       permTgDesc: 'Mengirim notifikasi upload Telegram ke api.telegram.org hanya jika fitur diaktifkan.',
       disclaimer: 'Tidak berafiliasi dengan, disponsori oleh, atau didukung oleh TikTok. Unggah hanya konten milik Anda atau yang Anda punya izin untuk menggunakannya, dan patuhi Terms of Service serta Community Guidelines TikTok.',
       credits: 'Oleh MACENG.'
@@ -175,8 +177,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   let tgStatusMsg = '';
   let tgStatusOk = false;
   let tgSending = false;
-  let serverUrl = 'http://127.0.0.1:8787';
+  let serverUrl = '';
   let serverToken = '';
+  // Older builds defaulted to a local server; empty now means browser-local mode.
+  const LEGACY_SERVER = /^https?:\/\/(127\.0\.0\.1|localhost):8787\/?$/i;
+  const cleanServerUrl = (raw) => { const s = String(raw || '').trim(); return LEGACY_SERVER.test(s) ? '' : s; };
   let serverStatusMsg = '';
   let serverStatusOk = false;
   let serverTesting = false;
@@ -327,7 +332,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     macengLang: null, macengPatcher: true, macengSign: false, macengDesktop: false,
     macengMode: 'auto', macengHdr: 'off', macengNormalize: false,
     macengTgEnabled: false, macengTgToken: '', macengTgChat: '',
-    macengServerUrl: 'http://127.0.0.1:8787', macengServerToken: '',
+    macengServerUrl: '', macengServerToken: '',
   }, (r) => {
     lang = r.macengLang || lang;
     enabled = r.macengPatcher !== false;
@@ -339,7 +344,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     tgEnabled = !!r.macengTgEnabled;
     tgToken = String(r.macengTgToken || '');
     tgChat = String(r.macengTgChat || '');
-    serverUrl = typeof r.macengServerUrl === 'string' && r.macengServerUrl.trim() ? r.macengServerUrl.trim() : 'http://127.0.0.1:8787';
+    serverUrl = cleanServerUrl(r.macengServerUrl);
+    if (r.macengServerUrl && !serverUrl) store.set({ macengServerUrl: '', macengServerToken: '' });
     serverToken = String(r.macengServerToken || '');
     if (!r.macengLang) store.set({ macengLang: lang });
     render();
@@ -384,6 +390,13 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   }
   $('serverSave').onclick = async () => {
     readServerInputs();
+    serverUrl = cleanServerUrl(serverUrl);
+    if (!serverUrl) {
+      store.set({ macengServerUrl: '', macengServerToken: '' }, () => {
+        serverStatusMsg = TXT[lang].serverLocal; serverStatusOk = true; render();
+      });
+      return;
+    }
     let u = null;
     try { u = new URL(serverUrl); } catch (_) {}
     if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) {
@@ -397,6 +410,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   };
   $('serverTest').onclick = async () => {
     readServerInputs();
+    serverUrl = cleanServerUrl(serverUrl);
+    if (!serverUrl) {
+      serverStatusMsg = TXT[lang].serverLocal; serverStatusOk = true; render(); return;
+    }
     let u = null;
     try { u = new URL(serverUrl); } catch (_) {}
     if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) {
