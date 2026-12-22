@@ -147,6 +147,65 @@
     .btn:hover { filter: brightness(0.94); }
     ol, ul { padding-left: 20px; color: var(--muted); max-width: 70ch; }
     li { margin: 8px 0; }
+    .proc-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+      display: grid;
+      gap: 16px;
+    }
+    .proc-row, .proc-grid label, .proc-advanced label { display: grid; gap: 6px; }
+    .proc-row label, .proc-grid label, .proc-advanced label { color: var(--fg); font-size: 14px; font-weight: 600; }
+    .proc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .proc-card input[type="file"],
+    .proc-card input[type="url"],
+    .proc-card input[type="password"],
+    .proc-card select {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-2);
+      color: var(--fg);
+      font: inherit;
+      font-size: 14.5px;
+    }
+    .proc-card input[type="file"] { padding: 8px; }
+    .proc-card input:focus-visible, .proc-card select:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    .proc-advanced summary { cursor: pointer; color: var(--muted); font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+    .proc-advanced { display: grid; gap: 12px; }
+    .proc-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    button.btn { cursor: pointer; border: 0; font: inherit; }
+    .btn.secondary { background: var(--surface-2); color: var(--fg); border: 1px solid var(--border); }
+    .btn.secondary:hover { filter: none; border-color: var(--accent); }
+    .proc-status { margin: 0; color: var(--muted); font-size: 14px; }
+    .proc-status.ok { color: var(--accent); }
+    .proc-status.error { color: #ff9a9a; }
+    .proc-card progress { width: 100%; height: 8px; accent-color: var(--accent); }
+    .proc-spec {
+      margin: 0;
+      padding: 14px 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: grid;
+      gap: 10px;
+      font-size: 14px;
+    }
+    .proc-spec h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .proc-spec dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; }
+    .proc-spec dt { color: var(--muted); }
+    .proc-spec dd { margin: 0; overflow-wrap: anywhere; }
+    .proc-spec ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+    .proc-spec-note { margin: 0; color: var(--muted); }
+    .proc-result { display: grid; gap: 12px; }
+    .proc-result video { width: 100%; max-height: 420px; background: #000; border-radius: 10px; }
+    [hidden] { display: none !important; }
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 13.5px;
@@ -172,6 +231,9 @@
       header { margin-bottom: 48px; }
       nav a { margin-left: 12px; }
       .btn { width: 100%; }
+      .proc-grid { grid-template-columns: 1fr; }
+      .proc-actions { flex-direction: column; align-items: stretch; }
+      .proc-spec dl { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -194,9 +256,58 @@
 
     <main>
       <h1>Patcher video lokal untuk TikTok Studio.</h1>
-      <p class="lede">Ekstensi browser Manifest V3 untuk faststart MP4, re-encode lokal, dan konversi HDR. Pemrosesan berjalan di perangkat Anda.</p>
+      <p class="lede">Ekstensi browser Manifest V3 untuk faststart MP4, re-encode, dan konversi HDR. Pemrosesan berjalan di server UploadMacengMethod milik Anda.</p>
 
-      <p class="note"><strong>Ini ekstensi browser, bukan aplikasi web.</strong> Unduh ZIP, ekstrak, lalu muat foldernya sebagai unpacked extension. Halaman ini hanya tempat unduhan.</p>
+      <p class="note"><strong>Bukan layanan cloud.</strong> Panel memakai server default <code>https://api.upload.maceng.my.id</code> (HTTPS lewat Cloudflare Tunnel). Untuk server di mesin yang sama ganti URL ke <code>http://127.0.0.1:8787</code>; untuk server lain isi URL HTTPS dan token. Ekstensi browser tetap tersedia untuk dipasang manual.</p>
+
+      <h2>Pemrosesan video</h2>
+      <section class="processor" aria-label="Pemrosesan video lewat server UploadMacengMethod">
+        <form id="procForm" class="proc-card">
+          <div class="proc-row">
+            <label for="procFile">File video (MP4, MOV, M4V, MKV)</label>
+            <input id="procFile" type="file" accept="video/*,.mp4,.mov,.m4v,.mkv,video/x-matroska" required>
+          </div>
+          <div class="proc-grid">
+            <label for="procMode">Mode
+              <select id="procMode">
+                <option value="auto">Auto: faststart, re-encode bila perlu</option>
+                <option value="hq">HQ: re-encode penuh</option>
+              </select>
+            </label>
+            <label for="procHdr">HDR
+              <select id="procHdr">
+                <option value="off">SDR / matikan</option>
+                <option value="hlg">HLG Rec. 2100</option>
+                <option value="hdr10plus">HDR10+</option>
+                <option value="dv84">Dolby Vision 8.4</option>
+                <option value="dv81">Dolby Vision 8.1</option>
+              </select>
+            </label>
+          </div>
+          <details class="proc-advanced">
+            <summary>Server pemrosesan</summary>
+            <label for="procServer">URL server
+              <input id="procServer" type="url" value="https://api.upload.maceng.my.id" spellcheck="false">
+            </label>
+            <label for="procToken">Token server
+              <input id="procToken" type="password" autocomplete="off" spellcheck="false">
+            </label>
+          </details>
+          <div class="proc-actions">
+            <button id="procSubmit" class="btn" type="submit">Proses video</button>
+            <button id="procCheck" class="btn secondary" type="button">Cek server</button>
+            <button id="procSpec" class="btn secondary" type="button">Check my spec</button>
+          </div>
+          <p id="procStatus" class="proc-status" role="status" aria-live="polite">Server belum dicek.</p>
+          <progress id="procProgress" max="100" value="0" hidden></progress>
+          <div id="procSpecResult" class="proc-spec" hidden></div>
+          <div id="procResult" class="proc-result" hidden>
+            <video id="procVideo" controls playsinline></video>
+            <a id="procDownload" class="btn" download>Unduh hasil</a>
+            <p id="procMeta" class="file"></p>
+          </div>
+        </form>
+      </section>
 
       <h2>Unduhan versi {{VERSION}}</h2>
       <section class="downloads" aria-label="Berkas unduhan">
@@ -224,7 +335,7 @@
 
       <h2>Tentang</h2>
       <ul>
-        <li>Semua pemrosesan video berjalan lokal di browser. Tidak ada server, analitik, atau unggahan file.</li>
+        <li>Pemrosesan video berjalan di browser Anda atau di server UploadMacengMethod milik Anda. Tidak ada layanan pemrosesan pihak ketiga; bila server diakses lewat Cloudflare Tunnel, lalu lintas melewati Cloudflare.</li>
         <li>Notifikasi Telegram opsional dan default mati. Jika diaktifkan, hanya metadata singkat yang dikirim ke <code>api.telegram.org</code>.</li>
         <li>Kode sumber dan dokumentasi ada di <a href="https://github.com/29nls/UploadMacengMethod">github.com/29nls/UploadMacengMethod</a>.</li>
       </ul>
@@ -239,5 +350,6 @@
       </span>
     </footer>
   </div>
+  <script src="processor.js" defer></script>
 </body>
 </html>

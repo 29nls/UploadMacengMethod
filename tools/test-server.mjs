@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+// End-to-end test for server/server.mjs + server/core.mjs.
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+process.env.MACENG_SERVER_TOKEN = 'testtoken';
+
+const { server } = await import('../server/server.mjs');
+const Core = await import('../server/core.mjs');
+
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log('PASS  ' + name + (detail ? '  ' + detail : '')); }
+  else { failed++; console.log('FAIL  ' + name + (detail ? '  ' + detail : '')); }
+}
+
+const dir = mkdtempSync(path.join(tmpdir(), 'maceng-test-'));
+const src = path.join(dir, 'src.mp4');
+const mkvSrc = path.join(dir, 'src.mkv');
+const ff = Core.ffmpegPath();
+const gen = spawnSync(ff, [
+  '-y', '-hide_banner', '-loglevel', 'error',
+  '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10:d=0.5',
+  '-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.5',
+  '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+  '-c:a', 'aac', '-b:a', '64k', '-shortest', src,
+], { encoding: 'utf8' });
+if (gen.status !== 0) {
+  console.error('fixture generation failed: ' + gen.stderr);
+  process.exit(1);
+}
+const mkvGen = spawnSync(ff, [
+  '-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-c', 'copy', mkvSrc,
+], { encoding: 'utf8' });
+if (mkvGen.status !== 0) {
+  console.error('mkv fixture generation failed: ' + mkvGen.stderr);
+  process.exit(1);
+}
+const input = readFileSync(src);
+const mkvInput = readFileSync(mkvSrc);
+
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const port = server.address().port;
+const base = `http://127.0.0.1:${port}`;
+
+async function processReq(mode, hdr, token, body = input, name = 'test.mp4', contentType = 'video/mp4') {
+  const headers = { 'Content-Type': contentType };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(`${base}/api/process?mode=${mode}&hdr=${hdr}&name=${encodeURIComponent(name)}`, { method: 'POST', headers, body });
+  const buf = Buffer.from(await res.arrayBuffer());
+  let meta = null;
+  const hm = res.headers.get('x-maceng-meta');
+  if (hm) meta = JSON.parse(Buffer.from(hm, 'base64url').toString('utf8'));
+  return { res, buf, meta, engine: res.headers.get('x-maceng-engine') };
+}
+
+try {
+  const health = await fetch(base + '/health');
+  const hj = await health.json();
+  check('health', health.status === 200 && hj.ok === true && hj.features.patch === true && hj.features.reencode === true
+      && Array.isArray(hj.formats) && hj.formats.includes('mkv'),
+    `status=${health.status} features=${JSON.stringify(hj.features)} formats=${JSON.stringify(hj.formats)}`);
+
+  check('mkv-detect', Core.isMatroska(mkvInput, '') === true && Core.isMatroska(input, 'test.mkv') === true && Core.isMatroska(input, 'test.mp4') === false,
+    `magic=${Core.isMatroska(mkvInput, '')}`);
+
+  const pre = await fetch(base + '/health', {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://upload.maceng.my.id',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Private-Network': 'true',
+    },
+  });
+  check('cors-website', pre.status === 204
+      && pre.headers.get('access-control-allow-origin') === 'https://upload.maceng.my.id'
+      && pre.headers.get('access-control-allow-private-network') === 'true',
+    `status=${pre.status} origin=${pre.headers.get('access-control-allow-origin')}`);
+
+  const badPre = await fetch(base + '/health', {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://evil.example',
+      'Access-Control-Request-Method': 'POST',
+    },
+  });
+  check('cors-forbidden-preflight', badPre.status === 403
+      && badPre.headers.get('access-control-allow-origin') === null,
+    `status=${badPre.status} origin=${badPre.headers.get('access-control-allow-origin')}`);
+
+  const badPost = await fetch(base + '/api/process?mode=auto&hdr=off&name=test.mp4', {
+    method: 'POST',
+    headers: { Origin: 'https://evil.example', 'Content-Type': 'video/mp4' },
+    body: input,
+  });
+  check('cors-forbidden-post', badPost.status === 403
+      && badPost.headers.get('access-control-allow-origin') === null,
+    `status=${badPost.status} origin=${badPost.headers.get('access-control-allow-origin')}`);
+
+  const unauth = await processReq('auto', 'off', '');
+  check('auth-required', unauth.res.status === 401, `status=${unauth.res.status}`);
+
+  const auto = await processReq('auto', 'off', 'testtoken');
+  const ftyp = auto.buf.length > 8 && auto.buf.toString('latin1', 4, 8) === 'ftyp';
+  check('auto-patch', auto.res.status === 200 && ftyp && auto.engine === 'faststart' && auto.meta && auto.meta.codec.startsWith('H.264 '),
+    `status=${auto.res.status} engine=${auto.engine} len=${auto.buf.length} codec=${auto.meta && auto.meta.codec}`);
+
+  const mkvAuto = await processReq('auto', 'off', 'testtoken', mkvInput, 'test.mkv', 'video/x-matroska');
+  const mkvFtyp = mkvAuto.buf.length > 8 && mkvAuto.buf.toString('latin1', 4, 8) === 'ftyp';
+  check('mkv-auto', mkvAuto.res.status === 200 && mkvFtyp && mkvAuto.engine === 'ffmpeg-mkv'
+      && mkvAuto.meta && mkvAuto.meta.w === 160 && mkvAuto.meta.h === 90 && mkvAuto.meta.hasAudio === true,
+    `status=${mkvAuto.res.status} engine=${mkvAuto.engine} dims=${mkvAuto.meta && mkvAuto.meta.w}x${mkvAuto.meta && mkvAuto.meta.h} audio=${mkvAuto.meta && mkvAuto.meta.hasAudio}`);
+
+  const mkvHq = await processReq('hq', 'off', 'testtoken', mkvInput, 'test.mkv', 'video/x-matroska');
+  check('mkv-hq', mkvHq.res.status === 200 && mkvHq.engine === 'ffmpeg-mkv-hq'
+      && mkvHq.meta && mkvHq.meta.w === 160 && mkvHq.meta.h === 90 && mkvHq.meta.hasAudio === true,
+    `status=${mkvHq.res.status} engine=${mkvHq.engine} dims=${mkvHq.meta && mkvHq.meta.w}x${mkvHq.meta && mkvHq.meta.h} audio=${mkvHq.meta && mkvHq.meta.hasAudio}`);
+
+  const mkvHlg = await processReq('auto', 'hlg', 'testtoken', mkvInput, 'test.mkv', 'video/x-matroska');
+  check('mkv-hdr-hlg', mkvHlg.res.status === 200 && mkvHlg.engine === 'ffmpeg-mkv-hdr-hlg'
+      && mkvHlg.meta && mkvHlg.meta.hdr === 'HLG' && mkvHlg.meta.codec.startsWith('H.265 Main10'),
+    `status=${mkvHlg.res.status} engine=${mkvHlg.engine} hdr=${mkvHlg.meta && mkvHlg.meta.hdr} codec=${mkvHlg.meta && mkvHlg.meta.codec}`);
+
+  const hq = await processReq('hq', 'off', 'testtoken');
+  check('hq-reencode', hq.res.status === 200 && hq.engine === 'ffmpeg-hq' && hq.meta && hq.meta.w === 160 && hq.meta.h === 90,
+    `status=${hq.res.status} engine=${hq.engine} dims=${hq.meta && hq.meta.w}x${hq.meta && hq.meta.h}`);
+
+  const hlg = await processReq('auto', 'hlg', 'testtoken');
+  check('hdr-hlg', hlg.res.status === 200 && hlg.engine === 'ffmpeg-hdr-hlg' && hlg.meta && hlg.meta.hdr === 'HLG' && hlg.meta.codec.startsWith('H.265 Main10'),
+    `status=${hlg.res.status} engine=${hlg.engine} hdr=${hlg.meta && hlg.meta.hdr} codec=${hlg.meta && hlg.meta.codec}`);
+
+  const dv = await processReq('auto', 'dv81', 'testtoken');
+  check('hdr-dv81', dv.res.status === 200 && dv.engine === 'ffmpeg-hdr-dv81' && dv.meta && dv.meta.hdr === 'Dolby Vision',
+    `status=${dv.res.status} engine=${dv.engine} hdr=${dv.meta && dv.meta.hdr}`);
+
+  const outPath = path.join(dir, 'out.mp4');
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(outPath, dv.buf);
+  const dec = spawnSync(ff, ['-hide_banner', '-v', 'error', '-an', '-i', outPath, '-f', 'null', '-'], { encoding: 'utf8' });
+  check('decode-dv81-output', dec.status === 0, dec.stderr ? dec.stderr.trim().slice(0, 120) : 'ok');
+} finally {
+  await new Promise((resolve) => server.close(resolve));
+  rmSync(dir, { recursive: true, force: true });
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;

@@ -95,6 +95,34 @@
     </div>
   </section>
 
+  <section class="options-section" aria-labelledby="serverLabel">
+    <div class="section-label"><span id="serverLabel"></span><i></i></div>
+    <div class="card">
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="serverTitle"></div>
+          <div class="option-desc" id="serverDesc"></div>
+        </div>
+      </div>
+      <div class="tg-form">
+        <label class="tg-field">
+          <span id="serverUrlLabel"></span>
+          <input id="serverUrl" class="tg-input" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8787">
+        </label>
+        <label class="tg-field">
+          <span id="serverTokenLabel"></span>
+          <input id="serverToken" class="tg-input" type="password" autocomplete="off" spellcheck="false" placeholder="optional">
+        </label>
+        <div class="tg-actions">
+          <button id="serverSave" class="action" type="button"><span id="serverSaveText"></span></button>
+          <button id="serverTest" class="action" type="button"><span id="serverTestText"></span></button>
+        </div>
+        <p class="tg-help" id="serverHelp"></p>
+        <p class="tg-status" id="serverStatus" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
   <section class="options-section" aria-labelledby="tgLabel">
     <div class="section-label"><span id="tgLabel"></span><i></i></div>
     <div class="card">

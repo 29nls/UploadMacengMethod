@@ -21,6 +21,11 @@ const VARIANTS_CONFIG = {
 
 const TOKEN_RE = /\{\{([A-Za-z0-9_]+)\}\}/g;
 const CHECK = process.argv.includes('--check');
+// Server-side core is used by server/ and the Node suites, not shipped in the client.
+const SERVER_ONLY_SRC = new Set([
+  'patcher.js', 'meta.js', 'hdr.js', 'hdr-meta.js', 'webcodecs.js', 'reencode.js',
+  'ffmpeg-host.html', 'ffmpeg-host.js', 'ffmpeg-worker.js',
+]);
 
 // Sorted recursive listing of regular files, as paths relative to `dir`.
 function listFiles(dir, base = dir) {
@@ -45,10 +50,14 @@ function render(text, tokens, label) {
 function plan(name, cfg) {
   const files = new Map();
   for (const rel of listFiles(SRC)) {
+    if (SERVER_ONLY_SRC.has(rel)) continue;
     const label = `src/${rel}`;
     files.set(rel, { text: Buffer.from(render(readFileSync(path.join(SRC, rel), 'utf8'), cfg.tokens, label), 'utf8') });
   }
-  for (const rel of listFiles(ASSETS)) files.set(rel, { linkTo: path.join(ASSETS, rel) });
+  for (const rel of listFiles(ASSETS)) {
+    if (rel === 'vendor' || rel.startsWith('vendor/')) continue;
+    files.set(rel, { linkTo: path.join(ASSETS, rel) });
+  }
   for (const rel of listFiles(path.join(VARIANTS, name))) {
     const label = `variants/${name}/${rel}`;
     files.set(rel, { text: Buffer.from(render(readFileSync(path.join(VARIANTS, name, rel), 'utf8'), cfg.tokens, label), 'utf8') });

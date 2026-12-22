@@ -1,27 +1,30 @@
 # UploadMacengMethod
 
-Ekstensi browser (Manifest V3) dengan patcher MP4 faststart lokal untuk TikTok Studio. Patcher berjalan di browser, ditambah re-encode lokal: jalur hardware WebCodecs di iOS/WebKit dan fallback FFmpeg.wasm (termasuk mode HQ Encode), analisis atom/metadata, dan halaman Pengaturan.
+Ekstensi browser (Manifest V3) untuk TikTok Studio dengan pemrosesan video di **server UploadMacengMethod** (default `http://127.0.0.1:8787`, bisa dipindah ke VPS). Method inti (patcher MP4, analisis, re-encode, HDR) tidak dikirim di ekstensi; ekstensi hanya mengirim video ke server, menerima hasil, lalu menyerahkan file ke input upload TikTok Studio.
 
-Tidak ada server dan tidak ada analitik. Pemrosesan video 100% lokal. Satu-satunya request keluar opsional adalah notifikasi Telegram (default **MATI**) ke `api.telegram.org` saat fitur itu diaktifkan.
+Tidak ada analitik. Request keluar hanya ke server pemrosesan yang dikonfigurasi dan, jika diaktifkan, notifikasi Telegram (default **MATI**) ke `api.telegram.org`. Server dapat dijalankan di mesin ini atau di VPS; lihat [`server/README.md`](server/README.md).
 
 ## Fitur
 
 - **UploadMacengMethod FastStart**: memindahkan `moov` ke depan `mdat`, rescale timescale, menulis ulang `stco/co64`, membersihkan timestamp, dan menyetel hanya tag encoder `©too`/mdta `encoder` menjadi `UploadMacengMethod` (metadata artis/komentar lain dipertahankan).
-- **Re-encode lokal**: Di iOS/WebKit yang mendukung WebCodecs, `webcodecs.js` mendemux MP4/MOV, men-decode video (H.264/HEVC), merender ulang dengan rotasi + skala sisi pendek ≤1080, meng-encode H.264 lewat `VideoEncoder` (`prefer-hardware`), mempertahankan audio AAC apa adanya, lalu memux MP4 FastStart dengan sampel ter-interleave. Jika WebCodecs tidak tersedia, sumber HDR, atau codec tidak didukung, otomatis fallback ke FFmpeg.wasm (`@ffmpeg/core` 0.12.10) yang dibundel di `assets/vendor/ffmpeg/`. Mode **FastStart (auto)** mem-patch dulu dan hanya encode ulang jika FastStart menolak file (fragmented, multi-`mdat`, tabel sampel rusak); mode **HQ Encode** selalu encode ulang lalu patch. Encode mempertahankan FPS sumber (dibatasi 60), sisi pendek maksimal 1080, bitrate target dari sumber (lantai 6 Mbps di mode HQ), dan tag warna HLG/PQ untuk jalur FFmpeg. Batas input 512 MB, dimensi ≤ 4096 px, timeout 15 menit; gagal = file tidak dikirim.
+- **Re-encode di server**: Server memakai FFmpeg native (`ffmpeg-static`) untuk encode ulang H.264/H.265, mempertahankan FPS sumber (dibatasi 60), sisi pendek maksimal 1080, dan metadata HDR sumber. Mode **FastStart (auto)** mem-patch dulu dan hanya encode ulang jika FastStart menolak file (fragmented, multi-`mdat`, tabel sampel rusak); mode **HQ Encode** selalu encode ulang lalu patch. Kegagalan encode tidak pernah mengirim file asli. Batas upload server default 512 MB; dimensi ≤ 4096 px.
+- **MKV**: Server menerima `.mkv` (Matroska) dari website, ekstensi, atau API. Mode **auto** me-remux MKV ke MP4 faststart tanpa encode ulang video (`-c:v copy`, audio AAC) lalu menjalankan patcher; jika remux gagal, server fallback ke encode ulang H.264. Mode **HQ** dan konversi HDR memproses MKV langsung dengan FFmpeg. Hasil akhir selalu MP4.
 - **Smart interleaving**: Jika layout `mdat` sumber memisahkan track video dan audio (segregated), `patcher.js` membangun ulang `mdat` per sampel berdasarkan DTS dan menulis ulang `stsc`/`stco`; layout yang sudah ter-interleave sehat tidak diubah.
 - **amve Dolby Vision**: payload `amve` 8 byte dari video sample entry sumber disalin ke output WebCodecs dan disuntikkan ke video `stsd` saat encode ulang (opsi `sourceAmve`); box yang sudah ada tidak diduplikasi.
-- **Konversi HDR offline (opsional)**: `macengHdr` (default `off`) mengubah video SDR menjadi 10-bit BT.2020 lewat WebGL2 lalu meng-encode HEVC Main10 hardware dengan WebCodecs: **Rec.2100 HLG**, **HDR10+** (SEI ST 2094-40), **Dolby Vision 8.4 (HLG)**, atau **Dolby Vision 8.1 (HDR10)**. Butuh encoder HEVC Main10 hardware + WebGL2 (Chrome Android, Windows 11 24H2 Chrome 158+ D3D12, Safari/Orion, macOS); FFmpeg.wasm tetap SDR. Dolby Vision memakai RPU Profile 8 valid dari template dovi_tool, bukan encoder tersertifikasi Dolby. TikTok melakukan encode ulang upload dan dapat menurunkan HDR ke SDR secara asinkron setelah diproses server; **HLG** adalah mode paling kompatibel, sedangkan HDR10+/DV 8.1 (PQ) paling mudah dibuang. Pemutaran HDR dan boost kecerahan layar bergantung pada TikTok dan layar perangkat.
+- **Konversi HDR di server (opsional)**: `macengHdr` (default `off`) mengubah video SDR menjadi 10-bit BT.2020 HEVC Main10 di server dengan FFmpeg + `zscale` + `libx265`: **Rec.2100 HLG**, **HDR10+** (SEI ST 2094-40), **Dolby Vision 8.4 (HLG)**, atau **Dolby Vision 8.1 (HDR10)**. Dolby Vision memakai RPU Profile 8 valid dari template dovi_tool, bukan encoder tersertifikasi Dolby. TikTok melakukan encode ulang upload dan dapat menurunkan HDR ke SDR secara asinkron setelah diproses server; **HLG** adalah mode paling kompatibel. Pemutaran HDR dan boost kecerahan layar bergantung pada TikTok dan perangkat.
 - **Kartu upload di TikTok Studio**: overlay, progres, info video (resolusi/FPS/bitrate/codec), dan panel **Analysis** opsional (atom, metadata, peringatan).
 - **Signature & mention opsional**: caption `✦ UploadMacengMethod @maceng.3gp` + mention statis (`user_id: '0'`, tanpa lookup akun/request jaringan). Default **MATI**; aktifkan di Pengaturan.
 - **Normalisasi payload publish opsional**: menghapus field `draft`, `canvas_config`, `vedit_segment_info`, memaksa `post_type`/`enter_post_page_from`, dan menjaga flag saved sound (`music_id_string`, `application`) serta `has_original_audio`. Default **MATI**; aktifkan di Pengaturan.
 - **Mode desktop opsional**: DNR rule khusus `main_frame` + spoof UA desktop di browser HP. Default **MATI**; aktifkan di Pengaturan lalu reload TikTok Studio.
 - **Notifikasi upload Telegram opsional**: setelah video ter-patch diserahkan ke input upload TikTok Studio, service worker mengirim pesan singkat ke bot Telegram (hanya nama file, ukuran, resolusi, FPS, codec; file video tidak pernah dikirim). Default **MATI**; token bot dan chat ID disimpan lokal di `chrome.storage.local`.
+- **Server pemrosesan**: URL server + token opsional diatur di Pengaturan. Default `http://127.0.0.1:8787`; untuk VPS isi URL `https://...` dan token yang sama dengan `MACENG_SERVER_TOKEN`.
+- **Panel pemrosesan di website**: `upload.maceng.my.id` bisa memproses video memakai server lokal yang sedang berjalan di mesin pengunjung; cukup buka halaman, pilih file, mode, dan HDR.
 - **Pengaturan & About**: bilingual EN/ID, pengaturan mode encode dan normalisasi payload, status izin, disclaimer non-afiliasi.
 - **Ikon ekstensi**: ikon 16/32/48/128 dari monogram M di `icons/`.
 
 ## Pasang
 
-Unduhan rilis tersedia di https://upload.maceng.my.id (halaman statis yang sama dengan isi folder `GENERAL/` dan `iOS/`).
+Unduhan rilis tersedia di https://upload.maceng.my.id. Halaman itu juga punya panel **Pemrosesan video** yang default ke `https://api.upload.maceng.my.id` (HTTPS lewat Cloudflare Tunnel); ganti URL ke `http://127.0.0.1:8787` untuk server lokal di mesin yang sama. Origin website sudah diizinkan untuk CORS.
 
 ### Chrome / Edge (PC)
 
@@ -51,23 +54,26 @@ Buka ikon gerigi di header popup (atau `chrome://extensions` → Details → Ext
 | Normalisasi payload publish | `macengNormalize` | OFF | Menormalkan payload publish (draft/canvas/vedit, post type, saved sound, original audio) |
 | Mode desktop | `macengDesktop` | OFF | Spoof UA + viewport desktop di browser HP (perlu reload) |
 | Notifikasi upload Telegram | `macengTgEnabled`, `macengTgToken`, `macengTgChat` | OFF / kosong | Kirim pesan singkat ke `api.telegram.org` saat video siap diunggah di TikTok Studio; ada tombol **Kirim Tes** |
+| Server URL | `macengServerUrl` | `http://127.0.0.1:8787` | URL server pemrosesan; untuk VPS gunakan `https://...` |
+| Server token | `macengServerToken` | kosong | Token Bearer opsional; harus sama dengan `MACENG_SERVER_TOKEN` di server |
 | Bahasa | `macengLang` | `navigator.language` | EN / ID |
 
 ## Cara kerja
 
 ```
-src/       sumber bersama
-assets/    video perbandingan, ikon ekstensi, vendor/ffmpeg
+src/       klien ekstensi + modul inti server (patcher/meta/hdr/webcodecs)
+server/    server pemrosesan Node (core + HTTP)
+assets/    video perbandingan, ikon ekstensi, vendor/ffmpeg (tidak dikirim di build klien)
 variants/  overlay per varian (manifest, README, background iOS)
 GENERAL/   hasil build Chrome/Edge/Android, jangan edit manual
 iOS/       hasil build Orion iOS, jangan edit manual
-tools/     build.mjs + 8 suite test
+tools/     build.mjs + suite test
 docs/      docs/page-hook.md (spesifikasi page hook), HDR-BROWSER-PLAN.md, HDR-NATIVE-PLAN.md
 DESIGN.md  arah desain dan token dari referensi Spotify
 ```
 
 - **MAIN world** (`document_start`, `tiktok.com`): `desktop-mode.js` (opt-in), `page-hook.js` (opt-in; membungkus `fetch`/XHR untuk menandatangani caption publish dan/atau menormalkan payload publish).
-- **ISOLATED world**: `sign-setting.js`, `normalize-setting.js`, `desktop-setting.js` (jembatan storage → MAIN), `meta.js` (parser ISO-BMFF + hint HDR/FPS/rotasi), `hdr.js` (konversi warna SDR→HDR WebGL2), `hdr-meta.js` (SEI HDR10+, RPU Dolby Vision, box HDR), `patcher.js` (FastStart + smart interleaving + amve + verifikasi byte-level), `webcodecs.js` (encode hardware WebCodecs + HEVC Main10 HDR), `reencode.js` (pemilih WebCodecs/FFmpeg) + iframe `ffmpeg-host`/`ffmpeg-worker.js`, `upload-card.js`.
+- **ISOLATED world**: `sign-setting.js`, `normalize-setting.js`, `desktop-setting.js` (jembatan storage → MAIN), `server-client.js` + iframe `server-host` (kirim video ke server), `upload-card.js`. Modul inti (`patcher.js`, `meta.js`, `hdr.js`, `hdr-meta.js`, `webcodecs.js`, `reencode.js`) berjalan di `server/`, tidak ikut dibuild ke klien.
 - **Service worker**: `telegram-worker.js` (GENERAL) / `background.js` + `telegram-worker.js` (iOS); satu-satunya fungsi jaringan adalah mengirim notifikasi Telegram opt-in.
 - **Halaman ekstensi**: `popup.html`, `options.html`, `app.html`, `desktop-rule.js`.
 
@@ -81,13 +87,14 @@ Butuh Node.js tanpa dependency. Lihat [`BUILD.md`](BUILD.md).
 node tools/build.mjs           # regenerasi GENERAL/ dan iOS/
 node tools/build.mjs --check   # verifikasi sinkronisasi tanpa menulis
 node tools/test-patcher.mjs
-node tools/test-patcher.mjs --built
 node tools/test-meta.mjs
 node tools/test-page-hook.mjs
 node tools/test-upload-card.mjs
 node tools/test-reencode.mjs
 node tools/test-webcodecs.mjs
 node tools/test-telegram.mjs
+node tools/test-hdr.mjs
+node tools/test-server.mjs
 ```
 
 ## Invarian video track
@@ -103,13 +110,13 @@ Smart interleaving hanya mengubah `stsc` dan `stco/co64` (urutan chunk di `mdat`
 
 ## Keamanan & batasan
 
-- Semua pemrosesan video lokal. Content script hanya berjalan di `tiktok.com`.
+- Pemrosesan video berjalan di server UploadMacengMethod (default lokal `http://127.0.0.1:8787`). Video dikirim ke server yang dikonfigurasi; content script hanya berjalan di `tiktok.com`.
 - Signature/mention, normalisasi payload publish, mode desktop, dan notifikasi Telegram default mati; tidak ada pencarian akun atau endpoint internal TikTok yang dipanggil.
-- Mode HQ Encode dan fallback re-encode berjalan lokal lewat WebAssembly; batas 512 MB/4096 px/15 menit, dan kegagalan encode tidak pernah mengirim file asli.
+- Server membatasi upload default 512 MB (`MACENG_MAX_UPLOAD_MB`); kegagalan encode/patch tidak pernah mengirim file asli. Untuk VPS gunakan HTTPS + `MACENG_SERVER_TOKEN`.
 - Notifikasi Telegram hanya aktif jika diaktifkan pengguna dengan token bot + chat ID valid; `host_permissions` `api.telegram.org` hanya dipakai oleh service worker untuk `sendMessage`, dan video tidak pernah dikirim.
-- Re-encode memakai WebAssembly lokal dan CSP `'wasm-unsafe-eval'`; tidak ada script remote/CDN.
+- Ekstensi klien tidak lagi membundel patcher/encoder inti; method berjalan di server. Gunakan token server dan jangan publikasikan source server jika ingin melindungi method.
 - Normalisasi payload publish hanya aktif jika diaktifkan pengguna; saat mati `page-hook.js` tidak terpasang dan payload TikTok tidak disentuh.
-- Verifikasi E2E diuji pada Chromium lokal dengan origin `www.tiktok.com` di-spoof, bukan sesi TikTok Studio asli yang login. Jalur WebCodecs hardware H.264 tidak dapat diuji di Chromium headless lokal (codec H.264 tidak tersedia di build tersebut); pengujian WebCodecs memakai API tiruan plus validasi kontainer, dan perlu konfirmasi di Orion/iOS nyata. Varian Orion/iOS belum diuji runtime.
+- Verifikasi E2E diuji pada Chromium lokal dengan origin `www.tiktok.com` di-spoof, bukan sesi TikTok Studio asli yang login: klien mengirim video ke server lokal, menerima hasil, dan menyerahkan file ter-patch. WebCodecs hardware hanya diuji lewat API tiruan; Varian Orion/iOS belum diuji runtime.
 
 ## Tanggung jawab pengguna & afiliasi
 
@@ -120,4 +127,4 @@ Smart interleaving hanya mengubah `stsc` dan `stco/co64` (urutan chunk di `mdat`
 
 ## Lisensi
 
-Kode proyek ini dilisensikan di bawah **MIT License** ([`LICENSE`](LICENSE)); pengecualiannya adalah subtree `assets/vendor/ffmpeg/` serta salinannya di `GENERAL/vendor/ffmpeg/` dan `iOS/vendor/ffmpeg/`. FFmpeg.wasm `@ffmpeg/core` 0.12.10 di dalamnya dilisensikan di bawah **GPL-2.0-or-later**; lihat [`NOTICE`](NOTICE) dan teks lisensi lengkap [`assets/vendor/ffmpeg/COPYING.GPL-2.0`](assets/vendor/ffmpeg/COPYING.GPL-2.0).
+Kode proyek ini dilisensikan di bawah **MIT License** ([`LICENSE`](LICENSE)); pengecualiannya adalah subtree `assets/vendor/ffmpeg/` (tidak lagi disalin ke build klien). FFmpeg.wasm `@ffmpeg/core` 0.12.10 di dalamnya dilisensikan di bawah **GPL-2.0-or-later**; server memakai binary `ffmpeg-static` yang juga tunduk pada lisensi FFmpeg terkait (lihat [`NOTICE`](NOTICE)).

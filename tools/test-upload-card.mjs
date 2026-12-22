@@ -414,7 +414,7 @@ function fileList(files) {
 // ---------------------------------------------------------------------------
 // sandbox
 // ---------------------------------------------------------------------------
-function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode } = {}) {
+function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, serverUrl, server } = {}) {
   doc = new Doc();
   win = new ElementNode('#window');
   const changedListeners = [];
@@ -426,7 +426,7 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode }
     location: { origin: 'https://www.tiktok.com', href: 'https://www.tiktok.com/tiktokstudio/upload' },
     chrome: {
       storage: {
-        local: { get: (_d, cb) => setTimeout(() => cb({ macengLang: lang, macengPatcher: true, macengMode: mode || 'auto' }), 0) },
+        local: { get: (_d, cb) => setTimeout(() => cb({ macengLang: lang, macengPatcher: true, macengMode: mode || 'auto', ...(serverUrl ? { macengServerUrl: serverUrl } : {}) }), 0) },
         onChanged: { addListener: (fn) => changedListeners.push(fn) },
       },
       runtime: {
@@ -487,6 +487,7 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode }
     };
   }
   if (reencode) sandbox.MacengReencode = reencode;
+  if (server) sandbox.MacengServer = server;
   vm.createContext(sandbox);
   vm.runInContext(SRC_LOUD, sandbox, { filename: 'src/upload-card.js' });
   return {
@@ -629,6 +630,38 @@ async function run() {
       && seq[0] === 'input:home.mp4' && seq[1] === 'change:home.mp4'
       && names.length === 1 && names[0] === 'home.mp4',
       'page saw=' + JSON.stringify(seq) + ' final files=' + JSON.stringify(names));
+  }
+  {
+    const calls = [];
+    const env = load({
+      serverUrl: 'http://127.0.0.1:8787',
+      server: {
+        configure: (c) => calls.push(c),
+        run: async (file, opts) => {
+          calls.push({ file: file.name, opts });
+          return {
+            bytes: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
+            meta: { w: 1080, h: 1920, fps: 30, bitrate: 5e6, codec: 'H.264', codecKey: 'avc', container: 'MP4', atoms: [], moovChildren: [], tags: [], warnings: [] },
+            engine: 'faststart',
+          };
+        },
+      },
+    });
+    const fx = uploadPage({ text: 'Select video' });
+    fx.input.pickHandler = () => pick(fx.input, 'server.mp4');
+    await decorateWait();
+    overlay().click();
+    await settle(40);
+    const card = doc.querySelector('.maceng-card');
+    const names = filesOf(fx.input);
+    const delivered = fx.input.files && fx.input.files[0];
+    record('2-server-deliver', 'server path calls configured server, delivers result, state done',
+      calls.some((c) => c && c.opts && c.opts.mode === 'auto' && c.opts.hdr === 'off')
+      && names.length === 1 && names[0] === 'server.mp4'
+      && delivered && delivered.bytes && delivered.bytes.length === 8 && delivered.bytes[0] === 1
+      && card && card.dataset.state === 'done'
+      && env.sentMessages.some((m) => m && m.type === 'MACENG_TELEGRAM_UPLOAD'),
+      'calls=' + JSON.stringify(calls) + ' state=' + (card && card.dataset.state) + ' delivered=' + (delivered && delivered.bytes && delivered.bytes.length));
   }
   {
     // Telegram notification must be requested exactly once, only after a successful

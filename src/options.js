@@ -7,7 +7,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       settings: 'Settings', language: 'Language', subtitle: 'Settings & about',
       settingsLabel: 'Settings',
       patcherTitle: 'Uploader',
-      patcherDesc: 'When on, MP4 videos are patched automatically in TikTok Studio.',
+      patcherDesc: 'When on, MP4, MOV, and MKV videos are processed automatically in TikTok Studio.',
       on: 'Uploader on', off: 'Uploader off',
       signToggleTitle: 'Caption signature & mention',
       signToggleDesc: 'Append “✦ UploadMacengMethod @maceng.3gp” and a mention to publish captions. Off by default; when off no caption is changed and no account lookup is made.',
@@ -30,6 +30,19 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       desktopOnDesc: 'Optional: spoof the desktop User-Agent for tiktok.com main-frame requests so Studio opens in desktop layout on mobile browsers. Off by default. Reload TikTok Studio after changing.',
       desktopOffDesc: 'Not needed on desktop browsers.',
       toggleOn: 'On', toggleOff: 'Off',
+      serverLabel: 'Processing server',
+      serverTitle: 'Server-side processing',
+      serverDesc: 'Videos are uploaded to this server for patching, re-encoding, and HDR conversion. The method runs on the server, not in this extension. Default is http://127.0.0.1:8787; use your VPS URL later.',
+      serverUrlLabel: 'Server URL',
+      serverTokenLabel: 'Server token (optional)',
+      serverSaveText: 'Save',
+      serverTestText: 'Test connection',
+      serverHelp: 'Keep the server URL reachable from this browser. For a VPS use https:// and set MACENG_SERVER_TOKEN on the server; enter the same token here.',
+      serverSaved: 'Saved.',
+      serverInvalid: 'Enter a valid http(s) server URL.',
+      serverTesting: 'Testing…',
+      serverOk: 'Connected: ',
+      serverFail: 'Connection failed: ',
       tgLabel: 'Telegram notification',
       tgTitle: 'Upload notification',
       tgDesc: 'When on, sends a short Telegram message after a patched video is handed to TikTok Studio upload. Off by default. Video files are never sent. Only file name, size, resolution, FPS, and codec are included.',
@@ -45,11 +58,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       tgTestSent: 'Test sent to Telegram.',
       tgTestFail: 'Test failed: ',
       aboutLabel: 'About',
-      aboutDesc: 'A local MP4 faststart patcher with encoder metadata update, a local re-encode fallback, and an atom/metadata analyzer for TikTok Studio.',
-      localTitle: 'Local video processing',
-      localDesc: 'Video processing runs in your browser. Only when Telegram notification is enabled, a short upload notice is sent to api.telegram.org.',
-      patchTitle: 'MP4 patcher',
-      patchDesc: 'Applies faststart locally on TikTok Studio upload, with a local FFmpeg.wasm re-encode fallback when a file cannot be patched, plus an HQ Encode mode.',
+      aboutDesc: 'A server-side faststart converter for MP4, MOV, and MKV with encoder metadata update, re-encode fallback, HDR conversion, and an atom/metadata analyzer for TikTok Studio.',
+      localTitle: 'Server video processing',
+      localDesc: 'Video processing runs on the configured UploadMacengMethod server (default http://127.0.0.1:8787). MP4, MOV, and MKV inputs are accepted; output is MP4. Only when Telegram notification is enabled, a short upload notice is sent to api.telegram.org.',
+      patchTitle: 'Video patcher',
+      patchDesc: 'Converts MKV or applies faststart on the processing server during TikTok Studio upload, with server re-encode fallback when a file cannot be patched, plus an HQ Encode mode.',
       analysisTitle: 'Atom analysis',
       analysisDesc: 'Analyzes MP4 atoms & metadata before upload and shows compact warnings.',
       cleanTitle: 'Metadata cleaning',
@@ -61,9 +74,9 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       accountTitle: 'TikTok account',
       accountDesc: 'Opens in a new tab.',
       permLabel: 'Permissions',
-      permStorageDesc: 'Saves your language, Uploader toggle, encode mode, HDR conversion, caption signature, publish normalization, desktop mode, and Telegram notification settings (bot token and chat ID stay local).',
+      permStorageDesc: 'Saves your language, Uploader toggle, encode mode, HDR conversion, caption signature, publish normalization, desktop mode, Telegram notification settings, and the processing server URL/token (stored in this browser profile).',
       permDnrDesc: 'Applies the opt-in desktop User-Agent rule (main frame only) on mobile browsers.',
-      permHostDesc: 'Content scripts run on TikTok only.',
+      permHostDesc: 'Content scripts run on TikTok only; the local processing server origin may also be contacted for video processing.',
       permTgDesc: 'Sends the opt-in Telegram upload notification to api.telegram.org only when enabled.',
       disclaimer: 'Not affiliated with, sponsored by, or endorsed by TikTok. Only upload content you own or have permission to use, and comply with TikTok’s Terms of Service and Community Guidelines.',
       credits: 'By MACENG.'
@@ -72,7 +85,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       settings: 'Pengaturan', language: 'Bahasa', subtitle: 'Pengaturan & tentang',
       settingsLabel: 'Pengaturan',
       patcherTitle: 'Uploader',
-      patcherDesc: 'Saat aktif, video MP4 di-patch otomatis di TikTok Studio.',
+      patcherDesc: 'Saat aktif, video MP4, MOV, dan MKV diproses otomatis di TikTok Studio.',
       on: 'Uploader aktif', off: 'Uploader nonaktif',
       signToggleTitle: 'Signature & mention caption',
       signToggleDesc: 'Tambahkan “✦ UploadMacengMethod @maceng.3gp” dan mention ke caption saat publish. Default mati; saat mati caption tidak diubah dan tidak ada pencarian akun.',
@@ -95,6 +108,19 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       desktopOnDesc: 'Opsional: palsukan User-Agent desktop untuk request main-frame tiktok.com agar Studio terbuka dalam layout desktop di browser HP. Default mati. Muat ulang TikTok Studio setelah mengubah.',
       desktopOffDesc: 'Tidak diperlukan di browser desktop.',
       toggleOn: 'Aktif', toggleOff: 'Nonaktif',
+      serverLabel: 'Server pemrosesan',
+      serverTitle: 'Pemrosesan di server',
+      serverDesc: 'Video diunggah ke server ini untuk patch, encode ulang, dan konversi HDR. Method berjalan di server, bukan di ekstensi. Default http://127.0.0.1:8787; nanti isi URL VPS Anda.',
+      serverUrlLabel: 'URL server',
+      serverTokenLabel: 'Token server (opsional)',
+      serverSaveText: 'Simpan',
+      serverTestText: 'Uji koneksi',
+      serverHelp: 'Pastikan URL server dapat diakses dari browser ini. Untuk VPS gunakan https:// dan set MACENG_SERVER_TOKEN di server; masukkan token yang sama di sini.',
+      serverSaved: 'Tersimpan.',
+      serverInvalid: 'Masukkan URL server http(s) yang valid.',
+      serverTesting: 'Menguji…',
+      serverOk: 'Terhubung: ',
+      serverFail: 'Koneksi gagal: ',
       tgLabel: 'Notifikasi Telegram',
       tgTitle: 'Notifikasi upload',
       tgDesc: 'Saat aktif, mengirim pesan Telegram singkat setelah video ter-patch diserahkan ke upload TikTok Studio. Default mati. File video tidak pernah dikirim. Hanya nama, ukuran, resolusi, FPS, dan codec yang dikirim.',
@@ -110,11 +136,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       tgTestSent: 'Tes terkirim ke Telegram.',
       tgTestFail: 'Tes gagal: ',
       aboutLabel: 'Tentang',
-      aboutDesc: 'Patcher MP4 faststart lokal dengan pembaruan metadata encoder, fallback re-encode lokal, dan analisis atom/metadata untuk TikTok Studio.',
-      localTitle: 'Pemrosesan video lokal',
-      localDesc: 'Pemrosesan video berjalan di browser Anda. Hanya saat notifikasi Telegram diaktifkan, pesan upload singkat dikirim ke api.telegram.org.',
-      patchTitle: 'Patcher MP4',
-      patchDesc: 'Memasang faststart secara lokal saat upload di TikTok Studio, dengan fallback re-encode FFmpeg.wasm lokal jika file tidak bisa di-patch, plus mode HQ Encode.',
+      aboutDesc: 'Konverter faststart sisi server untuk MP4, MOV, dan MKV dengan pembaruan metadata encoder, fallback re-encode, konversi HDR, dan analisis atom/metadata untuk TikTok Studio.',
+      localTitle: 'Pemrosesan video di server',
+      localDesc: 'Pemrosesan video berjalan di server UploadMacengMethod yang dikonfigurasi (default http://127.0.0.1:8787). Input MP4, MOV, dan MKV diterima; hasil berupa MP4. Hanya saat notifikasi Telegram diaktifkan, pesan upload singkat dikirim ke api.telegram.org.',
+      patchTitle: 'Patcher video',
+      patchDesc: 'Mengubah MKV atau memasang faststart di server pemrosesan saat upload di TikTok Studio, dengan fallback re-encode di server jika file tidak bisa di-patch, plus mode HQ Encode.',
       analysisTitle: 'Analisis atom',
       analysisDesc: 'Menganalisis atom MP4 & metadata sebelum upload dan menampilkan peringatan ringkas.',
       cleanTitle: 'Pembersihan metadata',
@@ -126,9 +152,9 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       accountTitle: 'Akun TikTok',
       accountDesc: 'Terbuka di tab baru.',
       permLabel: 'Izin',
-      permStorageDesc: 'Menyimpan bahasa, toggle Uploader, mode encode, konversi HDR, signature caption, normalisasi payload publish, mode desktop, dan pengaturan notifikasi Telegram (token bot dan chat ID tetap lokal).',
+      permStorageDesc: 'Menyimpan bahasa, toggle Uploader, mode encode, konversi HDR, signature caption, normalisasi payload publish, mode desktop, pengaturan notifikasi Telegram, dan URL/token server pemrosesan (disimpan di profil browser ini).',
       permDnrDesc: 'Memasang aturan User-Agent desktop opsional (main-frame saja) di browser HP.',
-      permHostDesc: 'Content script hanya berjalan di TikTok.',
+      permHostDesc: 'Content script hanya berjalan di TikTok; origin server pemrosesan lokal juga dapat dihubungi untuk memproses video.',
       permTgDesc: 'Mengirim notifikasi upload Telegram ke api.telegram.org hanya jika fitur diaktifkan.',
       disclaimer: 'Tidak berafiliasi dengan, disponsori oleh, atau didukung oleh TikTok. Unggah hanya konten milik Anda atau yang Anda punya izin untuk menggunakannya, dan patuhi Terms of Service serta Community Guidelines TikTok.',
       credits: 'Oleh MACENG.'
@@ -149,6 +175,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   let tgStatusMsg = '';
   let tgStatusOk = false;
   let tgSending = false;
+  let serverUrl = 'http://127.0.0.1:8787';
+  let serverToken = '';
+  let serverStatusMsg = '';
+  let serverStatusOk = false;
+  let serverTesting = false;
   try { mobile = !!(globalThis.MacengDesktop && MacengDesktop.isMobile()); } catch (e) {}
   const TG_TOKEN_RE = /^\d{5,}:[A-Za-z0-9_-]{20,}$/;
   const TG_CHAT_RE = /^(?:-?\d{1,20}|@[A-Za-z0-9_]{4,32})$/;
@@ -216,6 +247,26 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       db.classList.toggle('on', desktopOn && mobile);
       db.setAttribute('aria-pressed', String(!!(desktopOn && mobile)));
     }
+    set('serverLabel', t.serverLabel);
+    set('serverTitle', t.serverTitle);
+    set('serverDesc', t.serverDesc);
+    set('serverUrlLabel', t.serverUrlLabel);
+    set('serverTokenLabel', t.serverTokenLabel);
+    set('serverSaveText', t.serverSaveText);
+    set('serverTestText', serverTesting ? t.serverTesting : t.serverTestText);
+    set('serverHelp', t.serverHelp);
+    const su = $('serverUrl');
+    const st = $('serverToken');
+    if (su && document.activeElement !== su && su.value !== serverUrl) su.value = serverUrl;
+    if (st && document.activeElement !== st && st.value !== serverToken) st.value = serverToken;
+    const stt = $('serverStatus');
+    if (stt) {
+      stt.textContent = serverStatusMsg;
+      stt.classList.toggle('ok', !!serverStatusMsg && serverStatusOk);
+      stt.classList.toggle('err', !!serverStatusMsg && !serverStatusOk);
+    }
+    const stest = $('serverTest');
+    if (stest) stest.disabled = serverTesting;
     set('tgLabel', t.tgLabel);
     set('tgTitle', t.tgTitle);
     set('tgDesc', t.tgDesc);
@@ -276,6 +327,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     macengLang: null, macengPatcher: true, macengSign: false, macengDesktop: false,
     macengMode: 'auto', macengHdr: 'off', macengNormalize: false,
     macengTgEnabled: false, macengTgToken: '', macengTgChat: '',
+    macengServerUrl: 'http://127.0.0.1:8787', macengServerToken: '',
   }, (r) => {
     lang = r.macengLang || lang;
     enabled = r.macengPatcher !== false;
@@ -287,6 +339,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     tgEnabled = !!r.macengTgEnabled;
     tgToken = String(r.macengTgToken || '');
     tgChat = String(r.macengTgChat || '');
+    serverUrl = typeof r.macengServerUrl === 'string' && r.macengServerUrl.trim() ? r.macengServerUrl.trim() : 'http://127.0.0.1:8787';
+    serverToken = String(r.macengServerToken || '');
     if (!r.macengLang) store.set({ macengLang: lang });
     render();
     try { if (globalThis.MacengDesktop) MacengDesktop.ensure(desktopOn); } catch (e) {}
@@ -310,6 +364,63 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     render();
   };
   $('normBtn').onclick = () => { normalizeOn = !normalizeOn; store.set({ macengNormalize: normalizeOn }); render(); };
+  const readServerInputs = () => {
+    const su = $('serverUrl');
+    const st = $('serverToken');
+    if (su) serverUrl = String(su.value || '').trim();
+    if (st) serverToken = String(st.value || '').trim();
+  };
+  async function ensureServerPermission(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      const origin = u.origin + '/*';
+      if (!chrome.permissions || !chrome.permissions.contains) return true;
+      const has = await new Promise((resolve) => chrome.permissions.contains({ origins: [origin] }, (r) => resolve(!!r)));
+      if (has) return true;
+      if (!chrome.permissions.request) return true;
+      return await new Promise((resolve) => chrome.permissions.request({ origins: [origin] }, (r) => resolve(!!r)));
+    } catch (_) { return false; }
+  }
+  $('serverSave').onclick = async () => {
+    readServerInputs();
+    let u = null;
+    try { u = new URL(serverUrl); } catch (_) {}
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) {
+      serverStatusMsg = TXT[lang].serverInvalid; serverStatusOk = false; render(); return;
+    }
+    const ok = await ensureServerPermission(serverUrl);
+    if (!ok) { serverStatusMsg = TXT[lang].serverFail + 'permission'; serverStatusOk = false; render(); return; }
+    store.set({ macengServerUrl: serverUrl, macengServerToken: serverToken }, () => {
+      serverStatusMsg = TXT[lang].serverSaved; serverStatusOk = true; render();
+    });
+  };
+  $('serverTest').onclick = async () => {
+    readServerInputs();
+    let u = null;
+    try { u = new URL(serverUrl); } catch (_) {}
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) {
+      serverStatusMsg = TXT[lang].serverInvalid; serverStatusOk = false; render(); return;
+    }
+    serverTesting = true; serverStatusMsg = TXT[lang].serverTesting; serverStatusOk = false; render();
+    try {
+      const ok = await ensureServerPermission(serverUrl);
+      if (!ok) throw new Error('permission denied');
+      const headers = {};
+      if (serverToken) headers.Authorization = 'Bearer ' + serverToken;
+      const res = await fetch(serverUrl.replace(/\/+$/, '') + '/health', { headers });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
+      serverStatusMsg = TXT[lang].serverOk + (j.name || 'UploadMacengMethod') + ' v' + (j.version || '');
+      serverStatusOk = true;
+    } catch (err) {
+      serverStatusMsg = TXT[lang].serverFail + String(err && err.message || err);
+      serverStatusOk = false;
+    } finally {
+      serverTesting = false;
+      render();
+    }
+  };
   $('desktopBtn').onclick = () => {
     if (!mobile) return;
     desktopOn = !desktopOn;

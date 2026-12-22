@@ -6,7 +6,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
 
   const STR = {
     en: { prompt: 'Drop video here', pick: 'Select Video', change: 'Change Video',
-          ready: 'Ready', reading: 'Reading…', analyzing: 'Analyzing…', patching: 'Patching…', reencoding: 'Re-encoding…', preparing: 'Preparing…', done: 'Done', failed: 'Failed',
+          ready: 'Ready', reading: 'Reading…', analyzing: 'Analyzing…', patching: 'Patching…', reencoding: 'Re-encoding…', preparing: 'Preparing…', uploading: 'Uploading…', processing: 'Processing…', downloading: 'Finishing…', done: 'Done', failed: 'Failed',
           res: 'Resolution', fps: 'FPS', size: 'Size', bitrate: 'Bitrate', codec: 'Codec',
           busy: 'Still processing a video…', fail: 'Patch failed, video not sent: ',
           analysis: 'Analysis', atoms: 'Atoms', metadata: 'Metadata', warnings: 'Warnings',
@@ -14,7 +14,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           wFragmented: 'Fragmented MP4', wMultiMdat: 'Multiple mdat', wNoAudio: 'No audio track',
           wHdr: 'HDR', wResHigh: 'Above 4K', wFpsHigh: 'High FPS', wSizeLarge: 'Large file' },
     id: { prompt: 'Letakkan video di sini', pick: 'Pilih Video', change: 'Ganti Video',
-          ready: 'Siap', reading: 'Membaca…', analyzing: 'Analisis…', patching: 'Patch…', reencoding: 'Encode ulang…', preparing: 'Menyiapkan…', done: 'Selesai', failed: 'Gagal',
+          ready: 'Siap', reading: 'Membaca…', analyzing: 'Analisis…', patching: 'Patch…', reencoding: 'Encode ulang…', preparing: 'Menyiapkan…', uploading: 'Mengunggah…', processing: 'Memproses…', downloading: 'Menyelesaikan…', done: 'Selesai', failed: 'Gagal',
           res: 'Resolusi', fps: 'FPS', size: 'Ukuran', bitrate: 'Bitrate', codec: 'Codec',
           busy: 'Masih memproses video…', fail: 'Patch gagal, video tidak dikirim: ',
           analysis: 'Analisis', atoms: 'Atom', metadata: 'Metadata', warnings: 'Peringatan',
@@ -24,6 +24,15 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   };
   let lang = /^id/i.test(navigator.language || '') ? 'id' : 'en';
   let enabled = true, mode = 'auto', hdr = 'off', busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
+  let serverUrl = '', serverToken = '';
+  const FALLBACK_FMT = {
+    size: (n) => { const u = ['B','KB','MB','GB']; let i = 0, x = Number(n) || 0; while (x >= 1024 && i < 3) { x /= 1024; i++; } return x.toFixed(i ? 1 : 0) + ' ' + u[i]; },
+    res: (m) => (m && m.w != null && m.h != null ? m.w + '×' + m.h : '-'),
+    fps: (m) => (m && m.fps ? String(Math.round(m.fps * 100) / 100) : '-'),
+    bitrate: (m) => !m || !m.bitrate ? '-' : m.bitrate >= 1e6 ? (m.bitrate / 1e6).toFixed(1) + ' Mbps' : Math.round(m.bitrate / 1e3) + ' kbps',
+  };
+  const metaFmt = () => (globalThis.MacengMeta && globalThis.MacengMeta.fmt) || FALLBACK_FMT;
+  const configureServer = () => { try { if (globalThis.MacengServer) globalThis.MacengServer.configure({ url: serverUrl, token: serverToken }); } catch (_) {} };
   // Inputs we are handing a patched file to right now. A synthetic "change" whose
   // target is one of these must not reach TikTok before input.files is in place;
   // every other file input (and every other event) is left completely alone.
@@ -35,11 +44,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
   if (store) {
     try {
-      store.get({ macengLang: null, macengPatcher: true, macengMode: 'auto', macengHdr: 'off' }, (r) => {
+      store.get({ macengLang: null, macengPatcher: true, macengMode: 'auto', macengHdr: 'off', macengServerUrl: 'http://127.0.0.1:8787', macengServerToken: '' }, (r) => {
         if (r && r.macengLang) lang = r.macengLang;
         enabled = !r || r.macengPatcher !== false;
         mode = r && r.macengMode === 'hq' ? 'hq' : 'auto';
         hdr = r && r.macengHdr ? String(r.macengHdr) : 'off';
+        serverUrl = r && typeof r.macengServerUrl === 'string' ? r.macengServerUrl.trim() : '';
+        serverToken = r && typeof r.macengServerToken === 'string' ? r.macengServerToken.trim() : '';
+        configureServer();
         applyLang(); schedule();
       });
       chrome.storage.onChanged.addListener((ch, area) => {
@@ -48,12 +60,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         if (ch.macengPatcher) { enabled = ch.macengPatcher.newValue !== false; schedule(); }
         if (ch.macengMode) { mode = ch.macengMode.newValue === 'hq' ? 'hq' : 'auto'; }
         if (ch.macengHdr) { hdr = ch.macengHdr.newValue ? String(ch.macengHdr.newValue) : 'off'; }
+        if (ch.macengServerUrl) { serverUrl = typeof ch.macengServerUrl.newValue === 'string' ? ch.macengServerUrl.newValue.trim() : ''; configureServer(); }
+        if (ch.macengServerToken) { serverToken = typeof ch.macengServerToken.newValue === 'string' ? ch.macengServerToken.newValue.trim() : ''; configureServer(); }
       });
     } catch (_) {}
   }
 
   const isVideoInput = (el) => el && el.tagName === 'INPUT' && el.type === 'file' &&
-    (!el.accept || /video|mp4|mov/i.test(el.accept));
+    (!el.accept || /video|mp4|mov|mkv/i.test(el.accept));
   const findInput = () => Array.from(document.querySelectorAll('input[type="file"]')).find(isVideoInput) || null;
 
   function toast(msg) {
@@ -172,7 +186,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   }
   function addAtomRows(container, rows, cap) {
     const list = Array.isArray(rows) ? rows : [];
-    const F = globalThis.MacengMeta && globalThis.MacengMeta.fmt;
+    const F = metaFmt();
     const sizeText = (n) => (F && F.size ? F.size(n || 0) : String(n || 0));
     const limit = Math.min(list.length, cap);
     for (let i = 0; i < limit; i++) {
@@ -207,7 +221,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       addAtomRows(moovBox, moovKids, 8);
     }
 
-    const F = globalThis.MacengMeta && globalThis.MacengMeta.fmt;
+    const F = metaFmt();
     const sizeText = (n) => (F && F.size ? F.size(n || 0) : String(n || 0));
     const tags = meta && Array.isArray(meta.tags) ? meta.tags : [];
     if (!tags.length) tagsBox.appendChild(el('span', 'maceng-an-empty', S('none')));
@@ -248,16 +262,19 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   const REENCODE_MAX_MSG = 'Patch gagal; file > 512 MB tidak dapat di-encode ulang. Patch failed; file is too large to re-encode (max 512 MB).';
   const REENCODE_DIM_MSG = 'Patch gagal; resolusi > 4K tidak didukung untuk encode ulang. Patch failed; resolution above 4K is not supported for re-encode.';
   function setField(card, k, v) { if (card) q(card, '[data-f="' + k + '"]').textContent = v; }
-  function markChips(card, meta) {
+  function markChips(card, meta, file) {
     if (!card) return;
+    const name = String((file && file.name) || '').toLowerCase();
+    const isMkv = /\.mkv$/.test(name) || (meta && meta.container === 'MKV');
     card.querySelectorAll('.maceng-chips i').forEach(c => {
       const k = c.dataset.k;
+      if (k === 'mkv') { c.classList.toggle('on', isMkv); return; }
       c.classList.toggle('on', !!meta && (k === meta.codecKey || k === meta.container.toLowerCase()));
     });
   }
   function showInfo(card, file, meta) {
     if (!card) return;
-    const F = globalThis.MacengMeta.fmt;
+    const F = metaFmt();
     q(card, '.maceng-file').textContent = file.name;
     setField(card, 'res', F.res(meta));
     setField(card, 'fps', F.fps(meta));
@@ -437,7 +454,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       card.classList.add('busy', 'has-file');
       q(card, '.maceng-file').textContent = file.name;
       ['res','fps','bitrate','codec'].forEach(k => setField(card, k, '…'));
-      setField(card, 'size', globalThis.MacengMeta ? globalThis.MacengMeta.fmt.size(file.size) : '…');
+      setField(card, 'size', metaFmt().size(file.size));
       markChips(card, null);
       setAnalysisOpen(card, false);
       renderAnalysis(card, null);
@@ -450,49 +467,69 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       // Reject empty/oversized files before anything is read or allocated.
       if (!file.size) throw new Error(EMPTY_MSG);
       if (file.size > MAX_BYTES) throw new Error(MAX_SIZE_MSG);
-      const bytes = await readAll(file, card);
-      setState(card, 'analyzing');
-      meta = null;
-      try {
-        const M = globalThis.MacengMeta;
-        meta = M && M.analyze ? M.analyze(bytes) : M.parse(bytes);
-      } catch (_) {
-        try { meta = globalThis.MacengMeta.parse(bytes); } catch (_) {}
-      }
-      showInfo(card, file, meta);
-      markChips(card, meta);
-
-      setState(card, 'patching');
-      let res = null;
-      const hdrOff = !hdr || hdr === 'off';
-      if (!hdrOff && meta && meta.hdrMode && meta.hdrMode !== 'sdr') throw new Error(HDR_SOURCE_MSG);
-      if (mode === 'hq' || !hdrOff) {
-        // HQ mode and HDR conversion always re-encode first, then patch the new container.
+      if (serverUrl) {
+        const Svr = globalThis.MacengServer;
+        if (!Svr || typeof Svr.run !== 'function') throw new Error('Server client tidak tersedia. Server client unavailable.');
+        configureServer();
+        const hdrOn = !!hdr && hdr !== 'off';
+        setState(card, 'uploading');
+        paint(card, STAGE.readEnd);
+        const result = await Svr.run(file, {
+          mode: mode === 'hq' ? 'hq' : 'auto',
+          hdr: hdrOn ? hdr : 'off',
+          name: file.name,
+        });
+        if (!result || !result.bytes || !result.bytes.byteLength) throw new Error('Server tidak mengembalikan video. Server returned no video.');
+        meta = result.meta || null;
+        if (meta) { showInfo(card, file, meta); markChips(card, meta, file); }
+        setState(card, 'downloading');
+        paint(card, STAGE.verifyDone);
+        out = new File([result.bytes], file.name, { type: 'video/mp4', lastModified: Date.now() });
+      } else {
+        const bytes = await readAll(file, card);
+        setState(card, 'analyzing');
+        meta = null;
         try {
-          res = await reencodeFallback(bytes, card, meta, null, mode === 'hq' ? 'hq' : 'auto', hdrOff ? 'off' : hdr);
-        } catch (hqErr) {
-          if (!hdrOff) throw hqErr;
-          setState(card, 'patching');
+          const M = globalThis.MacengMeta;
+          meta = M && M.analyze ? M.analyze(bytes) : M.parse(bytes);
+        } catch (_) {
+          try { meta = globalThis.MacengMeta.parse(bytes); } catch (_) {}
+        }
+        showInfo(card, file, meta);
+        markChips(card, meta, file);
+
+        setState(card, 'patching');
+        let res = null;
+        const hdrOff = !hdr || hdr === 'off';
+        if (!hdrOff && meta && meta.hdrMode && meta.hdrMode !== 'sdr') throw new Error(HDR_SOURCE_MSG);
+        if (mode === 'hq' || !hdrOff) {
+          // HQ mode and HDR conversion always re-encode first, then patch the new container.
+          try {
+            res = await reencodeFallback(bytes, card, meta, null, mode === 'hq' ? 'hq' : 'auto', hdrOff ? 'off' : hdr);
+          } catch (hqErr) {
+            if (!hdrOff) throw hqErr;
+            setState(card, 'patching');
+            try {
+              res = globalThis.MacengMp4Patcher.processAndReport(bytes);
+              paint(card, STAGE.patchDone);
+              paint(card, STAGE.verifyDone);
+            } catch (_) {
+              throw hqErr;
+            }
+          }
+        } else {
           try {
             res = globalThis.MacengMp4Patcher.processAndReport(bytes);
-            paint(card, STAGE.patchDone);
+            paint(card, STAGE.patchDone);   // processAndReport resolves only after verification passed
             paint(card, STAGE.verifyDone);
-          } catch (_) {
-            throw hqErr;
+          } catch (patchErr) {
+            res = await reencodeFallback(bytes, card, meta, patchErr, 'auto', 'off');
           }
         }
-      } else {
-        try {
-          res = globalThis.MacengMp4Patcher.processAndReport(bytes);
-          paint(card, STAGE.patchDone);   // processAndReport resolves only after verification passed
-          paint(card, STAGE.verifyDone);
-        } catch (patchErr) {
-          res = await reencodeFallback(bytes, card, meta, patchErr, 'auto', 'off');
-        }
-      }
 
-      setState(card, 'preparing');
-      out = new File([res.bytes], file.name, { type: 'video/mp4', lastModified: Date.now() });
+        setState(card, 'preparing');
+        out = new File([res.bytes], file.name, { type: 'video/mp4', lastModified: Date.now() });
+      }
     } catch (err) {
       note = S('fail') + (err && err.message ? err.message : err);
     }
@@ -600,7 +637,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       <div class="maceng-card" data-state="ready" data-btn="pick">
         <div class="maceng-head"><b>MACENG</b><span class="maceng-state"></span></div>
         <div class="maceng-chips">
-          <i data-k="avc">H.264/AVC</i><i data-k="hevc">H.265/HEVC</i><i data-k="mp4">MP4</i><i data-k="mov">MOV</i>
+          <i data-k="avc">H.264/AVC</i><i data-k="hevc">H.265/HEVC</i><i data-k="mp4">MP4</i><i data-k="mov">MOV</i><i data-k="mkv">MKV</i>
         </div>
         <div class="maceng-prompt" data-i="prompt"></div>
         <button type="button" class="maceng-btn"></button>

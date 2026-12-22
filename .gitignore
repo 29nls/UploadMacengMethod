@@ -5,3 +5,6 @@ Thumbs.db
 .bla-hardened/
 dist-site/
 .wrangler/
+server/node_modules/
+server/.token
+server/.env

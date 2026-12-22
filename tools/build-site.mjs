@@ -57,7 +57,8 @@ const html = readFileSync(path.join(ROOT, 'site', 'index.html'), 'utf8')
   .replaceAll('{{IOS_SIZE}}', size(zips.iOS.name));
 if (/\{\{[A-Z0-9_]+\}\}/.test(html)) throw new Error('Unresolved site token');
 
-writeFileSync(path.join(OUT, 'index.html'), html);
+ writeFileSync(path.join(OUT, 'index.html'), html);
+copyFileSync(path.join(ROOT, 'site', 'processor.js'), path.join(OUT, 'processor.js'));
 for (const file of ['LICENSE', 'NOTICE', 'README.md']) {
   copyFileSync(path.join(ROOT, file), path.join(OUT, file));
 }

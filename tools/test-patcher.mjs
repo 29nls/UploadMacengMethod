@@ -6,11 +6,15 @@
 // token is rendered in memory) through a vm sandbox, and checks the
 // rewritten time headers byte-exactly. Pass --built to run the generated
 // GENERAL/patcher.js instead. Exit code 0 = all cases pass.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const BUILT = process.argv.includes('--built');
 const PATCHER_PATH = new URL(BUILT ? '../GENERAL/patcher.js' : '../src/patcher.js', import.meta.url);
+if (BUILT && !existsSync(PATCHER_PATH)) {
+  console.log('skip: GENERAL/patcher.js is server-only in this build; run node tools/test-server.mjs');
+  process.exit(0);
+}
 const SANDBOX_VERSION = '1.4.4';
 const NEW_TIMESCALE = 1000;
 const MVHD_RATE = 0x00010000;
