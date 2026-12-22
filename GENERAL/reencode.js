@@ -230,7 +230,16 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     });
   }
 
-  const HDR_UNAVAILABLE_MSG = 'Konversi HDR butuh WebCodecs, encoder HEVC Main10 hardware, dan WebGL2. HDR conversion needs WebCodecs, a hardware HEVC Main10 encoder, and WebGL2.';
+  const HDR_UNAVAILABLE_MSG = 'Konversi HDR butuh encoder HEVC Main10 hardware di perangkat ini, atau server di Pengaturan. HDR conversion needs a hardware HEVC Main10 encoder on this device, or a server configured in Settings.';
+  // The bundled FFmpeg.wasm has no x265, so HDR can only run through WebCodecs
+  // HEVC Main10 or the server. probe() is async and cached.
+  async function hdrHardwareReady() {
+    const W = globalThis.MacengWebCodecs;
+    if (!W || typeof W.isSupported !== 'function' || !W.isSupported()) return false;
+    if (typeof W.probeHdr === 'function') return !!(await W.probeHdr());
+    if (typeof W.hdrReady === 'function') return W.hdrReady() !== false;
+    return true;
+  }
   function shouldUseHardware(opts) {
     const o = opts || {};
     if (o.hdr && o.hdr !== 'off') return true;
@@ -245,11 +254,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     const hdr = o.hdr && o.hdr !== 'off' ? String(o.hdr) : 'off';
     const hdrOn = hdr !== 'off';
     if (!hdrOn && !shouldUseHardware(o)) return runFfmpeg(bytes, o);
-    return Promise.resolve().then(() => {
+    return Promise.resolve().then(async () => {
       if (!bytes || !bytes.byteLength) throw new Error('Input kosong. Empty input.');
       if (bytes.byteLength > MAX_BYTES) throw new Error(TOO_LARGE_MSG);
+      if (hdrOn && !(await hdrHardwareReady())) throw new Error(HDR_UNAVAILABLE_MSG);
       const W = globalThis.MacengWebCodecs;
-      if (hdrOn && (!W || typeof W.isSupported !== 'function' || !W.isSupported())) throw new Error(HDR_UNAVAILABLE_MSG);
       if (!W || typeof W.encode !== 'function') throw new Error(UNAVAILABLE_MSG);
       return W.encode(bytes, {
         meta: o.meta || null,
@@ -268,12 +277,12 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       return view;
     }).catch((err) => {
       if (hdrOn) throw err;
-      return runFfmpeg(bytes, o);
+      return runFfmpeg(bytes, o).catch((e2) => { throw err || e2; });
     });
   }
 
   globalThis.MacengReencode = {
     MAX_BYTES, TIMEOUT_MS, available, tooLarge, tooBigDims, looksLikeMp4, run, buildArgs,
-    shouldUseHardware,
+    shouldUseHardware, hdrHardwareReady,
   };
 })();

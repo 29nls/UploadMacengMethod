@@ -382,3 +382,18 @@ v1.15.2 - Select video membuka dialog file langsung lewat input
 - Versi manifest dan footer: v1.15.2.
 
 
+v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
+=====================================================================
+- Pemilihan jalur HDR kini memeriksa kemampuan encoder HEVC Main10
+  perangkat lebih dulu (probe WebCodecs ter-cache). Perangkat tanpa
+  encoder HEVC Main10 hardware langsung mendapat pesan jelas, bukan
+  kegagalan encoder yang membingungkan.
+- HDR tidak lagi jatuh ke FFmpeg.wasm (binary bawaan tidak punya x265),
+  sehingga tidak pernah menghasilkan file SDR diam-diam.
+- Pesan galat mengarahkan ke server di Pengaturan untuk HDR di perangkat
+  tanpa encoder hardware.
+- Test regresi 25-hdr-no-hardware-refuses dan 26-hdr-hardware-path
+  ditambahkan (26/26 lulus).
+- Versi manifest dan footer: v1.15.3.
+
+

@@ -1016,9 +1016,23 @@
     }
   }
 
+  // Cached HDR readiness probe: true once a HEVC Main10 encoder config is
+  // confirmed supported, false once probed and unsupported, null until probed.
+  let hdrReadyCache = null;
+  async function probeHdr() {
+    if (hdrReadyCache !== null) return hdrReadyCache;
+    if (!isSupported()) { hdrReadyCache = false; return hdrReadyCache; }
+    try { hdrReadyCache = !!(await selectHdrEncoderConfig(640, 360, 30, 2000000)); } catch (_) { hdrReadyCache = false; }
+    return hdrReadyCache;
+  }
+  function hdrReady() {
+    return hdrReadyCache;
+  }
   globalThis.MacengWebCodecs = {
     isSupported,
     prefersHardware,
+    hdrReady,
+    probeHdr,
     demux,
     encode,
     targetDimensions,

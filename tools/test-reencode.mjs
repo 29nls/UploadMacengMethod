@@ -358,6 +358,34 @@ async function run() {
     const out = await t.R.run(t.mkBuf(16), { preferHardware: false });
     record('24-prefer-hardware-false', frames === 1 && out.length === 32, 'frames=' + frames + ' out=' + out.length);
   }
+  {
+    // HDR without a hardware HEVC encoder fails with a clear message and never
+    // silently produces an SDR file through the FFmpeg iframe.
+    const t = setup({
+      hardware: { isSupported: () => true, prefersHardware: () => false, probeHdr: async () => false },
+    });
+    let err = null;
+    try { await t.R.run(t.mkBuf(32), { hdr: 'hlg' }); } catch (e) { err = e; }
+    record('25-hdr-no-hardware-refuses',
+      !!err && /HEVC Main10/.test(err.message) && t.frames.length === 0,
+      'err=' + (err && err.message) + ' frames=' + t.frames.length);
+  }
+  {
+    // HDR with a hardware HEVC encoder runs through WebCodecs with the hdr option.
+    let hwOpts = null;
+    const t = setup({
+      hardware: {
+        isSupported: () => true,
+        prefersHardware: () => true,
+        probeHdr: async () => true,
+        encode: async (bytes, opts) => { hwOpts = opts; return t.mkFtyp(48); },
+      },
+    });
+    const out = await t.R.run(t.mkBuf(32), { hdr: 'hlg', mode: 'hq' });
+    record('26-hdr-hardware-path',
+      t.frames.length === 0 && out.length === 48 && !!hwOpts && hwOpts.hdr === 'hlg' && hwOpts.mode === 'hq',
+      'frames=' + t.frames.length + ' hdr=' + (hwOpts && hwOpts.hdr));
+  }
 }
 
 await run();

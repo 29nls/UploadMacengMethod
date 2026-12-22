@@ -1191,7 +1191,7 @@ window.MacengFastStart = MacengFastStartEngine;
     return res;
   }
   g.MacengMp4Patcher = {
-    version: '1.15.2',
+    version: '1.15.3',
     engine: 'UploadMacengMethod',
     processAndReport,
     // Internal helpers, exposed for the regression suite (tools/test-patcher.mjs).
