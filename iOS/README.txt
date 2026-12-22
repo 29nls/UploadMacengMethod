@@ -367,3 +367,14 @@ v1.15.0 - Kembali 100% lokal di browser; server menjadi opsi lanjutan
   server (lokal/VPS) tetap tersedia sebagai opsi lanjutan dengan token Bearer.
 - host_permissions statis localhost dihapus; izin server diminta saat diisi.
 - Versi manifest dan footer: v1.15.0.
+
+=====================================================================
+v1.15.1 - Tombol Select video di TikTok Studio berfungsi lagi
+=====================================================================
+- Tombol "Select video" di kartu upload kini mengklik kontrol nyata (button/label/link
+  atau elemen pointer-cursor), bukan wrapper drop-zone ber-class "upload" yang
+  menelan klik.
+- Fallback terakhir `openPicker()` langsung ke `input[type=file]` tanpa klik wrapper.
+- Test regresi `1-wrapper-class` dan `1-pointer-div` ditambahkan (47/47 lulus).
+- Versi manifest dan footer: v1.15.1.
+
