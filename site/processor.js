@@ -66,7 +66,7 @@
   // Chunks go up 8 MB at a time so a dropped connection resumes from the last
   // confirmed Upload-Offset instead of restarting the whole file.
   const TUS_CHUNK = 8 * 1024 * 1024;
-  const STAGES = { prepare: 'Menyiapkan...', uploading: 'Mengunggah', processing: 'Server memproses video', downloading: 'Menerima hasil' };
+  const STAGES = { prepare: 'Menyiapkan', uploading: 'Mengunggah', processing: 'Server memproses video', downloading: 'Menerima hasil' };
 
   function fmtEta(sec) {
     if (!Number.isFinite(sec) || sec <= 0) return '';
@@ -95,7 +95,19 @@
     };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const created = await fetch(`${base}/api/tus`, { method: 'POST', headers, signal });
+    // An older server has no TUS route and no TUS headers in its CORS preflight;
+    // that shows up either as 404/405 or as a failed fetch (preflight blocked),
+    // so both mean "use the single-request endpoint".
+    let created;
+    try {
+      created = await fetch(`${base}/api/tus`, { method: 'POST', headers, signal });
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw err;
+      return legacyProcess({ base, file, mode, hdr, token, signal, onStage });
+    }
+    if (created.status === 404 || created.status === 405) {
+      return legacyProcess({ base, file, mode, hdr, token, signal, onStage });
+    }
     if (!created.ok) {
       let msg = `HTTP ${created.status}`;
       try { const j = await created.json(); if (j && j.error) msg = j.error; } catch (_) {}
@@ -137,7 +149,9 @@
         res = null;
       }
 
-      if (!res || res.status === 409 || res.status >= 500) {
+      // 423 = the previous (dropped) PATCH still holds the session busy on the
+      // server; retryable like 409 and 5xx so resume survives a network drop.
+      if (!res || res.status === 409 || res.status === 423 || res.status >= 500) {
         failures += 1;
         if (failures > MAX_RETRY) {
           let msg = res ? `HTTP ${res.status}` : 'Koneksi terputus. Connection lost.';
@@ -177,6 +191,38 @@
     const res = await fetch(`${base}/api/tus/${id}/finish`, {
       method: 'POST',
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/octet-stream' },
+      signal,
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {}
+      throw new Error(msg);
+    }
+    onStage('downloading', undefined, NaN);
+    const blob = await res.blob();
+    return {
+      blob,
+      meta: res.headers.get('X-Maceng-Meta'),
+      engine: res.headers.get('X-Maceng-Engine'),
+      mode: res.headers.get('X-Maceng-Mode'),
+      hdr: res.headers.get('X-Maceng-Hdr'),
+    };
+  }
+
+  // Single-request fallback for servers that predate the TUS endpoints.
+  async function legacyProcess({ base, file, mode, hdr, token, signal, onStage }) {
+    const url = new URL(`${base}/api/process`);
+    url.searchParams.set('mode', mode === 'hq' ? 'hq' : 'auto');
+    url.searchParams.set('hdr', String(hdr || 'off'));
+    url.searchParams.set('name', file.name || 'video.mp4');
+    onStage('uploading', 0, NaN);
+    const res = await fetch(url.toString(), {
+      method: 'POST',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        'Content-Type': 'application/octet-stream',
+      },
+      body: file,
       signal,
     });
     if (!res.ok) {

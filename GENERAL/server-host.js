@@ -82,7 +82,8 @@
         res = null;
       }
 
-      if (!res || res.status === 409 || res.status >= 500) {
+      // 423 = a dropped PATCH still holds the session busy; retryable like 409/5xx.
+      if (!res || res.status === 409 || res.status === 423 || res.status >= 500) {
         failures += 1;
         if (failures > MAX_RETRY) {
           throw new Error(res ? await errText(res) : 'Koneksi terputus. Connection lost.');
