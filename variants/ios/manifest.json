@@ -78,6 +78,7 @@
         "ffmpeg-worker.js",
         "vendor/ffmpeg/ffmpeg-core.js",
         "vendor/ffmpeg/ffmpeg-core.wasm",
+        "vendor/ffmpeg/ffmpeg-core.worker.js",
         "ffmpeg-host.html",
         "ffmpeg-host.js"
       ],
