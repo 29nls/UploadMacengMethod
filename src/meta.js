@@ -367,8 +367,9 @@
     if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'MKV';
     // RIFF .... AVI
     if (t4(0) === 'RIFF' && t4(8) === 'AVI ') return 'AVI';
-    // FLV header: "FLV" then a version byte, flags in bit 0
-    if (b[0] === 0x46 && b[1] === 0x4c && b[2] === 0x56 && (b[4] & 0x01) === 0x01) return 'FLV';
+    // FLV: "FLV" magic then version 1. The flags byte carries audio/video bits,
+    // so it is not part of the match (a video-only FLV has flags 0x04).
+    if (b[0] === 0x46 && b[1] === 0x4c && b[2] === 0x56 && b[3] === 0x01) return 'FLV';
     // ASF/WMV GUID
     if (b[0] === 0x30 && b[1] === 0x26 && b[2] === 0xb2 && b[3] === 0x75 && b[4] === 0x8e && b[5] === 0x66 && b[6] === 0xcf && b[7] === 0x11) return 'WMV';
     // MPEG-TS sync byte every 188 bytes

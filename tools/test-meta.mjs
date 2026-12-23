@@ -508,10 +508,12 @@ results.push(caseResult('container-sniff', () => {
   eq(sniff(u8([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4, 5, 6, 7, 8])), 'MKV', 'EBML is MKV');
   // RIFF....AVI
   eq(sniff(u8([...Buffer.from('RIFF'), 0, 0, 0, 0, ...Buffer.from('AVI ')])), 'AVI', 'RIFF AVI');
-  // FLV
-  // "FLV" + version(1) + flags(0x01) + header size
-  eq(sniff(u8([...Buffer.from('FLV'), 0x01, 0x01, 0, 0, 0, 9, 0, 0, 0, 0])), 'FLV', 'FLV header');
-  eq(sniff(u8([...Buffer.from('FLV'), 0x01, 0x00, 0, 0, 0, 9, 0, 0, 0, 0])), '', 'FLV without flags is not video');
+  // FLV: "FLV" + version(1) + flags (bit 0 audio, bit 2 video) + header size.
+  // Detection ignores the flags byte, so audio-only and video-only both match.
+  eq(sniff(u8([...Buffer.from('FLV'), 0x01, 0x01, 0, 0, 0, 9, 0, 0, 0, 0])), 'FLV', 'FLV audio+video');
+  eq(sniff(u8([...Buffer.from('FLV'), 0x01, 0x04, 0, 0, 0, 9, 0, 0, 0, 0])), 'FLV', 'FLV video-only');
+  eq(sniff(u8([...Buffer.from('FLV'), 0x01, 0x00, 0, 0, 0, 9, 0, 0, 0, 0])), 'FLV', 'FLV zero flags');
+  eq(sniff(u8([...Buffer.from('FLV'), 0x02, 0x01, 0, 0, 0, 9, 0, 0, 0, 0])), '', 'FLV with unknown version');
   // ASF/WMV GUID
   eq(sniff(u8([0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11, 0, 0, 0, 0])), 'WMV', 'ASF GUID');
   // MPEG-TS: sync byte at 0 and 188

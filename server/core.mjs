@@ -246,7 +246,7 @@ function sniffContainer(input, name) {
   const t4 = (o) => String.fromCharCode(u[o], u[o + 1], u[o + 2], u[o + 3]);
   if (u.length >= 12) {
     if (t4(0) === 'RIFF' && t4(8) === 'AVI ') return 'AVI';
-    if (u[0] === 0x46 && u[1] === 0x4c && u[2] === 0x56 && (u[4] & 0x01) === 0x01) return 'FLV';
+    if (u[0] === 0x46 && u[1] === 0x4c && u[2] === 0x56 && u[3] === 0x01) return 'FLV';
     if (u[0] === 0x30 && u[1] === 0x26 && u[2] === 0xb2 && u[3] === 0x75 && u[4] === 0x8e && u[5] === 0x66 && u[6] === 0xcf && u[7] === 0x11) return 'WMV';
     if (u[0] === 0x47 && u.length > 188 && u[188] === 0x47) return 'MPEG-TS';
     if (u[0] === 0x00 && u[1] === 0x00 && u[2] === 0x01 && u[3] === 0xba) return 'MPEG';
