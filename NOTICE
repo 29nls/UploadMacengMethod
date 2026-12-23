@@ -9,18 +9,20 @@ variants/, README.md, BUILD.md) are licensed under the MIT License; see LICENSE.
 Bundled third-party components
 ------------------------------
 
-@ffmpeg/core 0.12.10: FFmpeg WebAssembly build
+@ffmpeg/core-mt 0.12.10: FFmpeg WebAssembly build (multithread)
 - Files:
     assets/vendor/ffmpeg/ffmpeg-core.js
     assets/vendor/ffmpeg/ffmpeg-core.wasm
+    assets/vendor/ffmpeg/ffmpeg-core.worker.js
     assets/vendor/ffmpeg/COPYING.GPL-2.0  (full license text)
     assets/vendor/ffmpeg/README.txt
   (all copied or hardlinked into GENERAL/vendor/ffmpeg/ and
   iOS/vendor/ffmpeg/, so the shipped packages carry the same license text)
-- Origin: https://www.npmjs.com/package/@ffmpeg/core/v/0.12.10
-  (dist/umd/ffmpeg-core.js and dist/umd/ffmpeg-core.wasm, redistributed unmodified)
+- Origin: https://www.npmjs.com/package/@ffmpeg/core-mt/v/0.12.10
+  (dist/umd/ffmpeg-core.js, dist/umd/ffmpeg-core.wasm and
+  dist/umd/ffmpeg-core.worker.js, redistributed unmodified)
 - Declared package license: GPL-2.0-or-later (npm package metadata).
-  The @ffmpeg/core JavaScript wrapper is MIT-licensed upstream, but the
+  The @ffmpeg/core-mt JavaScript wrapper is MIT-licensed upstream, but the
   bundled ffmpeg-core.wasm is an FFmpeg build configured with `--enable-gpl`,
   `--enable-libx264`, `--enable-libx265` (plus libvpx, libmp3lame, libtheora,
   libvorbis, libopus, zlib, libwebp, libfreetype, libfribidi, libass,

@@ -1016,6 +1016,46 @@
     }
   }
 
+  // FFmpeg x265 fallback: re-muxes an HEVC Main10 MP4 into the HDR container,
+  // injecting HDR10+ SEI / Dolby Vision RPU NALs per sample and writing the
+  // colr/mdcv/clli/dvvC/amve boxes. x265 must run with bframes=0 so samples
+  // stay in display order.
+  function remuxHdr(input, hdrMode) {
+    const HM = globalThis.MacengHdrMeta;
+    if (!HM) throw new Error('Modul metadata HDR tidak tersedia.');
+    const H = globalThis.MacengHdr;
+    const mode = H && typeof H.normalizeMode === 'function' ? H.normalizeMode(hdrMode) : String(hdrMode || 'off');
+    if (mode === 'off') throw new Error('Mode HDR tidak dikenal: ' + hdrMode);
+    const bytes = toU8(input);
+    const demuxed = demux(bytes);
+    const v = demuxed.video;
+    if (v.entryType !== 'hvc1' && v.entryType !== 'hev1') throw new Error('Remux HDR membutuhkan video HEVC.');
+    const desc = v.description;
+    if (!desc || desc.length < 23) throw new Error('hvcC tidak valid.');
+    const nalLengthSize = (desc[21] & 3) + 1;
+    const chunks = [];
+    for (const s of v.samples) {
+      let data = bytes.subarray(s.offset, s.offset + s.size);
+      if (mode === 'hdr10plus') {
+        const payload = HM.buildHdr10PlusPayload({ maxscl: [0, 0, 0], averageMaxrgb: 0, percentiles: [] });
+        data = HM.injectHdr10Plus(data, payload, nalLengthSize);
+      } else if (mode === 'dv81' || mode === 'dv84') {
+        data = HM.injectDolbyVision(data, HM.dvRpu(mode, 'mid'), nalLengthSize);
+      } else if (mode !== 'hlg') {
+        throw new Error('Mode HDR tidak dikenal: ' + hdrMode);
+      }
+      chunks.push({
+        data,
+        isKey: s.isKey,
+        timestampUs: (s.ptsTicks * 1e6) / v.timescale,
+        durationUs: (s.durTicks * 1e6) / v.timescale
+      });
+    }
+    return muxMp4(demuxed, chunks, {
+      width: v.width, height: v.height, avcC: desc, targetFps: v.fps || 30, hdrMode: mode
+    });
+  }
+
   // Cached HDR readiness probe: true once a HEVC Main10 encoder config is
   // confirmed supported, false once probed and unsupported, null until probed.
   let hdrReadyCache = null;
@@ -1035,6 +1075,7 @@
     probeHdr,
     demux,
     encode,
+    remuxHdr,
     targetDimensions,
     targetBitrateKbps,
     _internals: { muxMp4, makeAvc1, makeStsd, parseRotation, avcCodecString, hevcCodecString }

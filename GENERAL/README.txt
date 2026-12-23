@@ -182,7 +182,7 @@ v1.6.0 - Halaman Pengaturan & About
 v1.7.0 - Re-encode fallback, pembersihan metadata, panel analisis
 =====================================================================
 - Fallback re-encode lokal via FFmpeg.wasm yang dibundel (assets/vendor/ffmpeg,
-  @ffmpeg/core 0.12.10, offline, tanpa CDN). Dipicu saat patcher FastStart menolak
+  @ffmpeg/core-mt 0.12.10, offline, tanpa CDN). Dipicu saat patcher FastStart menolak
   file (fragmented/multi-mdat/tabel rusak/gagal verifikasi). Batas input 512 MB dan
   dimensi 4096 px, timeout 15 menit; jika gagal tetap fail-closed (video tidak
   dikirim). Hasil re-encode di-patch ulang dan diverifikasi ulang sebelum dikirim.
@@ -397,3 +397,19 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 - Versi manifest dan footer: v1.15.3.
 
 
+
+v1.15.4 - HDR lokal tetap jalan tanpa encoder HEVC hardware
+=====================================================================
+- Konversi HDR kini punya fallback software 100% lokal: FFmpeg.wasm
+  diganti ke @ffmpeg/core-mt 0.12.10 (multithread, dengan
+  ffmpeg-core.worker.js) sehingga libx265 benar-benar berjalan; core
+  single-thread sebelumnya macet di x265.
+- reencode.js: buildHdrArgs() mengubah SDR ke BT.2020 10-bit lewat
+  zscale + libx265 (HLG arib-std-b67 / PQ smpte2084), tag hvc1,
+  bframes=0, pools=2:frame-threads=2, dan timeout HDR 30 menit.
+- webcodecs.js: remuxHdr() menyisipkan SEI HDR10+ / RPU Dolby Vision
+  per sampel dan menulis box colr/mdcv/clli/dvvC/amve setelah encode
+  x265. Jalur hardware WebCodecs tetap dipakai lebih dulu bila ada.
+- Pengaturan dan dokumentasi HDR diperbarui; buildHdrArgs dan
+  remuxHdr ditambahkan ke test.
+- Versi manifest dan footer: v1.15.4.

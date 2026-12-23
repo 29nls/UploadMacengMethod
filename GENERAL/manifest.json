@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UploadMacengMethod Local",
-  "version": "1.15.3",
+  "version": "1.15.4",
   "description": "UploadMacengMethod v1.14: browser-local MP4 faststart patch, GPU WebCodecs HDR encode, and FFmpeg fallback for TikTok Studio.",
   "minimum_chrome_version": "111",
   "action": {
@@ -78,6 +78,7 @@
         "ffmpeg-worker.js",
         "vendor/ffmpeg/ffmpeg-core.js",
         "vendor/ffmpeg/ffmpeg-core.wasm",
+        "vendor/ffmpeg/ffmpeg-core.worker.js",
         "ffmpeg-host.html",
         "ffmpeg-host.js"
       ],

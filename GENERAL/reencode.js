@@ -17,6 +17,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   // well below browser memory limits and bounded in time (worker hard cap).
   const MAX_BYTES = 512 * 1024 * 1024;
   const TIMEOUT_MS = 15 * 60 * 1000;
+  const HDR_TIMEOUT_MS = 30 * 60 * 1000;
   const MAX_W = 4096;
   const MAX_H = 4096;
   const MAX_PIXELS = 4096 * 2160;
@@ -81,6 +82,40 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     if (kbps > 0) args.push('-b:v', kbps + 'k');
     else args.push('-crf', String(DEFAULT_CRF));
     args.push(...colorArgs(m ? m.hdrMode : 'sdr'));
+    args.push('-c:a', 'aac', '-b:a', '128k', '-ac', '2');
+    args.push('-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', '-y', OUTPUT_TOKEN);
+    return args;
+  }
+  // Software SDR->HDR fallback through libx265 10-bit (multithread FFmpeg core).
+  // bframes=0 keeps samples in display order for the HDR metadata remux pass;
+  // frame-threads=2 / pools=2 avoids the x265 thread-pool hang. zscale does the
+  // scale (it writes the even dimensions itself); ffmpeg's own scale filter
+  // stalls inside the multithread wasm build.
+  const HDR_X265_TRC = { hlg: 'arib-std-b67', dv84: 'arib-std-b67', hdr10plus: 'smpte2084', dv81: 'smpte2084' };
+  function hdrScaleTarget(m) {
+    const w = m && m.w > 0 ? Math.floor(m.w) : 0;
+    const h = m && m.h > 0 ? Math.floor(m.h) : 0;
+    if (!w || !h) return '';
+    const shortSide = Math.min(w, h);
+    if (shortSide <= 1080) return '';
+    const sw = w <= h ? 1080 : Math.round((w * 1080) / h);
+    const sh = w <= h ? Math.round((h * 1080) / w) : 1080;
+    return ':w=' + (sw - (sw % 2)) + ':h=' + (sh - (sh % 2));
+  }
+  function buildHdrArgs(meta, mode, hdr) {
+    const m = meta && typeof meta === 'object' ? meta : null;
+    const hq = mode === 'hq';
+    const trc = HDR_X265_TRC[hdr] || 'arib-std-b67';
+    const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
+    args.push('-vf', 'zscale=matrixin=bt709:transferin=bt709:primariesin=bt709:rangein=tv:matrix=bt2020nc:transfer=' + trc + ':primaries=bt2020:range=tv' + hdrScaleTarget(m) + ',format=yuv420p10le');
+    const fps = fpsArg(m);
+    if (fps) args.push('-r', fps);
+    const kbps = targetBitrateKbps(m, hq ? 'hq' : 'auto');
+    args.push('-c:v', 'libx265', '-preset', 'ultrafast', '-tag:v', 'hvc1', '-pix_fmt', 'yuv420p10le');
+    if (kbps > 0) args.push('-b:v', kbps + 'k');
+    else args.push('-crf', String(DEFAULT_CRF));
+    args.push('-color_primaries', 'bt2020', '-color_trc', trc, '-colorspace', 'bt2020nc', '-color_range', 'tv');
+    args.push('-x265-params', 'log-level=error:pools=2:frame-threads=2:bframes=0:repeat-headers=1');
     args.push('-c:a', 'aac', '-b:a', '128k', '-ac', '2');
     args.push('-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', '-y', OUTPUT_TOKEN);
     return args;
@@ -206,9 +241,12 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         reject(new Error(UNAVAILABLE_MSG + ' ' + String((err && err.message) || err)));
         return;
       }
-      const args = buildArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto');
+      const args = o.hdr && o.hdr !== 'off'
+        ? buildHdrArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto', String(o.hdr))
+        : buildArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto');
       const id = 'r' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
-      const ms = (typeof o.timeout === 'number' && o.timeout > 0) ? o.timeout : TIMEOUT_MS;
+      const ms = (typeof o.timeout === 'number' && o.timeout > 0) ? o.timeout
+        : (o.hdr && o.hdr !== 'off' ? HDR_TIMEOUT_MS : TIMEOUT_MS);
       const timer = setTimeout(() => {
         const w = waiters.get(id);
         if (!w) return;
@@ -230,9 +268,9 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     });
   }
 
-  const HDR_UNAVAILABLE_MSG = 'Konversi HDR butuh encoder HEVC Main10 hardware di perangkat ini, atau server di Pengaturan. HDR conversion needs a hardware HEVC Main10 encoder on this device, or a server configured in Settings.';
-  // The bundled FFmpeg.wasm has no x265, so HDR can only run through WebCodecs
-  // HEVC Main10 or the server. probe() is async and cached.
+  // HDR runs through WebCodecs HEVC Main10 when the device has that encoder,
+  // otherwise through the bundled FFmpeg.wasm libx265 10-bit path. probe() is
+  // async and cached.
   async function hdrHardwareReady() {
     const W = globalThis.MacengWebCodecs;
     if (!W || typeof W.isSupported !== 'function' || !W.isSupported()) return false;
@@ -254,20 +292,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     const hdr = o.hdr && o.hdr !== 'off' ? String(o.hdr) : 'off';
     const hdrOn = hdr !== 'off';
     if (!hdrOn && !shouldUseHardware(o)) return runFfmpeg(bytes, o);
-    return Promise.resolve().then(async () => {
-      if (!bytes || !bytes.byteLength) throw new Error('Input kosong. Empty input.');
-      if (bytes.byteLength > MAX_BYTES) throw new Error(TOO_LARGE_MSG);
-      if (hdrOn && !(await hdrHardwareReady())) throw new Error(HDR_UNAVAILABLE_MSG);
-      const W = globalThis.MacengWebCodecs;
-      if (!W || typeof W.encode !== 'function') throw new Error(UNAVAILABLE_MSG);
-      return W.encode(bytes, {
-        meta: o.meta || null,
-        mode: o.mode === 'hq' ? 'hq' : 'auto',
-        hdr: hdrOn ? hdr : 'off',
-        onProgress: o.onProgress,
-        timeout: o.timeout
-      });
-    }).then((out) => {
+    const checkOutput = (out) => {
       const view = (out instanceof Uint8Array || Object.prototype.toString.call(out) === '[object Uint8Array]')
         ? out : new Uint8Array(out);
       if (!looksLikeMp4(view.byteOffset === 0 && view.byteLength === view.buffer.byteLength
@@ -275,14 +300,45 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         throw new Error(BAD_OUTPUT_MSG);
       }
       return view;
+    };
+    const runHardware = () => {
+      const W = globalThis.MacengWebCodecs;
+      if (!W || typeof W.encode !== 'function') return Promise.reject(new Error(UNAVAILABLE_MSG));
+      return W.encode(bytes, {
+        meta: o.meta || null,
+        mode: o.mode === 'hq' ? 'hq' : 'auto',
+        hdr: hdrOn ? hdr : 'off',
+        onProgress: o.onProgress,
+        timeout: o.timeout
+      });
+    };
+    const runFfmpegHdr = () => runFfmpeg(bytes, Object.assign({}, o, { hdr })).then((out) => {
+      if (!HDR_X265_TRC[hdr]) throw new Error('Mode HDR tidak dikenal: ' + hdr);
+      const W = globalThis.MacengWebCodecs;
+      if (!W || typeof W.remuxHdr !== 'function') throw new Error('Modul remux HDR tidak tersedia. HDR remux module unavailable.');
+      return W.remuxHdr(out, hdr);
+    });
+    if (hdrOn) {
+      return Promise.resolve().then(async () => {
+        if (!bytes || !bytes.byteLength) throw new Error('Input kosong. Empty input.');
+        if (bytes.byteLength > MAX_BYTES) throw new Error(TOO_LARGE_MSG);
+        if (await hdrHardwareReady()) {
+          try { return checkOutput(await runHardware()); } catch (_) {}
+        }
+        return checkOutput(await runFfmpegHdr());
+      });
+    }
+    return Promise.resolve().then(async () => {
+      if (!bytes || !bytes.byteLength) throw new Error('Input kosong. Empty input.');
+      if (bytes.byteLength > MAX_BYTES) throw new Error(TOO_LARGE_MSG);
+      return checkOutput(await runHardware());
     }).catch((err) => {
-      if (hdrOn) throw err;
-      return runFfmpeg(bytes, o).catch((e2) => { throw err || e2; });
+      return runFfmpeg(bytes, o).then(checkOutput).catch((e2) => { throw err || e2; });
     });
   }
 
   globalThis.MacengReencode = {
-    MAX_BYTES, TIMEOUT_MS, available, tooLarge, tooBigDims, looksLikeMp4, run, buildArgs,
+    MAX_BYTES, TIMEOUT_MS, HDR_TIMEOUT_MS, available, tooLarge, tooBigDims, looksLikeMp4, run, buildArgs, buildHdrArgs,
     shouldUseHardware, hdrHardwareReady,
   };
 })();

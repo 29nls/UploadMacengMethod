@@ -359,16 +359,50 @@ async function run() {
     record('24-prefer-hardware-false', frames === 1 && out.length === 32, 'frames=' + frames + ' out=' + out.length);
   }
   {
-    // HDR without a hardware HEVC encoder fails with a clear message and never
-    // silently produces an SDR file through the FFmpeg iframe.
+    // HDR without a hardware HEVC encoder falls back to the bundled FFmpeg
+    // libx265 10-bit path, not to SDR x264.
+    let sent = null;
+    let remuxed = null;
     const t = setup({
-      hardware: { isSupported: () => true, prefersHardware: () => false, probeHdr: async () => false },
+      hardware: {
+        isSupported: () => true, prefersHardware: () => false, probeHdr: async () => false,
+        remuxHdr: (bytes, hdr) => { remuxed = { len: bytes.length, hdr }; return bytes; },
+      },
+      host: (frame, msg) => {
+        if (msg.type !== 'run') return;
+        sent = msg;
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) });
+      },
     });
-    let err = null;
-    try { await t.R.run(t.mkBuf(32), { hdr: 'hlg' }); } catch (e) { err = e; }
-    record('25-hdr-no-hardware-refuses',
-      !!err && /HEVC Main10/.test(err.message) && t.frames.length === 0,
-      'err=' + (err && err.message) + ' frames=' + t.frames.length);
+    const out = await t.R.run(t.mkBuf(32), { hdr: 'hlg', meta: { bitrate: 2000000, fps: 30, fpsNum: 30, fpsDen: 1 } });
+    const a = (sent && sent.args) || [];
+    const x265p = a[a.indexOf('-x265-params') + 1] || '';
+    record('25-hdr-ffmpeg-fallback',
+      !!sent && a.includes('libx265') && a.includes('yuv420p10le') && a.includes('hvc1')
+      && a.some((x) => x.includes('zscale=') && x.includes('arib-std-b67'))
+      && x265p.includes('bframes=0') && out.length === 32 && !!remuxed && remuxed.hdr === 'hlg',
+      'args=' + JSON.stringify(a.slice(0, 14)) + ' x265=' + x265p + ' remux=' + JSON.stringify(remuxed));
+  }
+  {
+    // buildHdrArgs covers every HDR mode with the right transfer and 10-bit tag
+    const t = setup();
+    const has = (args, flag, val) => {
+      const i = args.indexOf(flag);
+      return i >= 0 && (val === undefined || args[i + 1] === val);
+    };
+    const base = { w: 1080, h: 1920, fps: 30, fpsNum: 30, fpsDen: 1, bitrate: 5000000, hdrMode: 'sdr' };
+    const hlg = t.R.buildHdrArgs(base, 'auto', 'hlg');
+    const h10 = t.R.buildHdrArgs(base, 'hq', 'hdr10plus');
+    const dv84 = t.R.buildHdrArgs(base, 'auto', 'dv84');
+    const dv81 = t.R.buildHdrArgs(base, 'auto', 'dv81');
+    record('25b-hdr-args',
+      has(hlg, '-c:v', 'libx265') && has(hlg, '-pix_fmt', 'yuv420p10le') && has(hlg, '-tag:v', 'hvc1')
+      && has(hlg, '-color_trc', 'arib-std-b67') && has(hlg, '-color_primaries', 'bt2020')
+      && has(hlg, '-b:v', '4385k') && has(hlg, '-movflags', '+faststart')
+      && has(h10, '-color_trc', 'smpte2084') && has(h10, '-b:v', '6000k')
+      && has(dv84, '-color_trc', 'arib-std-b67') && has(dv81, '-color_trc', 'smpte2084')
+      && hlg[hlg.indexOf('-x265-params') + 1].includes('bframes=0'),
+      'hlg=' + JSON.stringify(hlg.slice(0, 12)));
   }
   {
     // HDR with a hardware HEVC encoder runs through WebCodecs with the hdr option.

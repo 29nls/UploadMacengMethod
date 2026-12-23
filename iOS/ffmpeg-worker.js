@@ -32,20 +32,21 @@ function versionedUrls() {
   // location so no path is ever hard-coded or fetched from a CDN.
   const coreUrl = new URL('vendor/ffmpeg/ffmpeg-core.js', self.location.href).href;
   const wasmUrl = new URL('vendor/ffmpeg/ffmpeg-core.wasm', self.location.href).href;
-  return { coreUrl, wasmUrl };
+  const workerUrl = new URL('vendor/ffmpeg/ffmpeg-core.worker.js', self.location.href).href;
+  return { coreUrl, wasmUrl, workerUrl };
 }
 
 async function getCore() {
   if (core) return core;
   if (!corePromise) {
     corePromise = (async () => {
-      const { coreUrl, wasmUrl } = versionedUrls();
+      const { coreUrl, wasmUrl, workerUrl } = versionedUrls();
       importScripts(coreUrl);
       const factory = self.createFFmpegCore;
       if (typeof factory !== 'function') throw new Error('FFmpeg core tidak tersedia. FFmpeg core unavailable.');
-      // The 0.12 UMD glue reads wasmURL from the JSON fragment of
+      // The 0.12 UMD glue reads wasmURL/workerURL from the JSON fragment of
       // mainScriptUrlOrBlob (the same mechanism @ffmpeg/ffmpeg uses).
-      const loc = btoa(JSON.stringify({ wasmURL: wasmUrl, workerURL: '' }));
+      const loc = btoa(JSON.stringify({ wasmURL: wasmUrl, workerURL: workerUrl }));
       const mod = await factory({ mainScriptUrlOrBlob: coreUrl + '#' + loc });
       if (!mod || !mod.FS || typeof mod.exec !== 'function') {
         throw new Error('FFmpeg core tidak lengkap. FFmpeg core incomplete.');

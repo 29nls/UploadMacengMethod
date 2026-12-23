@@ -2,21 +2,18 @@
 
 Tujuan: konversi SDR ke HDR 10-bit dan Dolby Vision Profile 8.1/8.4 berjalan di Android, iOS, PC, dan laptop tanpa aplikasi native, server, atau CDN. Semua pemrosesan di browser.
 
-## Status implementasi saat ini (v1.14.0)
+## Status implementasi saat ini (v1.15.4)
 
 - `src/hdr.js`: konversi warna SDR BT.709 ke BT.2020 10-bit (HLG/PQ) lewat WebGL2, plus referensi CPU.
 - `src/hdr-meta.js`: SEI HDR10+ ST 2094-40, box `colr`/`mdcv`/`clli`/`dvvC`/`amve`, injeksi NAL SEI/RPU, template RPU Profile 8.1/8.4 dari `dovi_tool` 2.3.4 (bucket low/mid/high).
 - `src/webcodecs.js`: encode HEVC Main10 hardware lewat WebCodecs bila tersedia.
-- `src/reencode.js` dan `src/upload-card.js`: mode HDR tidak fallback diam-diam ke SDR/FFmpeg.
-- Batas saat ini: hanya berjalan pada perangkat yang menyediakan encoder HEVC Main10 hardware lewat WebCodecs.
+- `src/reencode.js` dan `src/upload-card.js`: jalur utama WebCodecs HEVC Main10 hardware; bila tidak tersedia, fallback ke `libx265` 10-bit di `@ffmpeg/core-mt` 0.12.10 (multithread) + `webcodecs.js` `remuxHdr()` untuk menyisipkan SEI/RPU dan box HDR. Timeout HDR 30 menit.
+- `@ffmpeg/core-mt` 0.12.10 menjalankan x265 dengan `pools=2:frame-threads=2:bframes=0`; core single-thread 0.12.10 macet di x265. Perangkat tanpa HEVC hardware tetap mendapat HDR lokal (lebih lambat).
 
 ## Temuan riset yang mengikat desain
 
 - WebCodecs HEVC Main10 HDR tersedia di Chrome 158+ Windows 11 24H2 (D3D12, GPU Intel Gen11-Xe3/NVIDIA tertentu), Safari/Orion, dan Chrome Android bergantung encoder MediaCodec perangkat. Linux Chrome umumnya tidak memiliki encoder HEVC platform.
-- `assets/vendor/ffmpeg` (@ffmpeg/core 0.12.10) berisi libx264, libx265, libzimg/zscale, tetapi uji Chromium headless:
-  - `libx264` 1 frame 160px berhasil.
-  - `libx265` 8-bit dan 10-bit (1 frame 160px, `-preset ultrafast`, termasuk `pools=1:frame-threads=1`) timeout lebih dari 25-30 detik.
-  - Artinya core bawaan belum bisa dipakai sebagai fallback software HEVC 10-bit.
+- `assets/vendor/ffmpeg` kini memakai `@ffmpeg/core-mt` 0.12.10 (multithread + `ffmpeg-core.worker.js`) berisi libx264, libx265, libzimg/zscale. Uji Chromium headless: `libx264` cepat; `libx265` 10-bit berjalan bila `pools=2:frame-threads=2` (720p 24 frame ~3,6 s). Core single-thread 0.12.10 sebelumnya macet di x265.
 - `dovi_rpu_builder` (repo `tinof/hdr-analyze`) berlisensi MIT, pure Rust, tanpa FFmpeg/CUDA, menghasilkan RPU Profile 8.1/8.4 satu NAL per access unit. Ini kandidat kuat untuk WASM.
 
 ## Rencana bertahap
@@ -36,11 +33,11 @@ Tujuan: konversi SDR ke HDR 10-bit dan Dolby Vision Profile 8.1/8.4 berjalan di 
 
 ### Tahap 2: Fallback encode software universal
 
-1. Jangan memakai x265 dari `@ffmpeg/core` saat ini sampai penyebab hang ditemukan atau diganti.
-2. Opsi yang layak:
-   - build custom `ffmpeg.wasm` dengan libx265 10-bit single-thread (butuh emscripten), atau
+1. (Sudah dikerjakan di v1.15.4) memakai `@ffmpeg/core-mt` 0.12.10 dengan libx265 10-bit (`pools=2:frame-threads=2:bframes=0`) sebagai fallback software universal.
+2. Opsi peningkatan berikutnya:
+   - build custom `ffmpeg.wasm` dengan optimasi x265 single-thread (butuh emscripten), atau
    - build `x265` langsung ke WASM dengan wrapper encode (tanpa FFmpeg), atau
-   - cari paket ffmpeg.wasm lain yang x265 10-bit-nya terbukti berjalan.
+   - cari paket ffmpeg.wasm lain yang x265 10-bit-nya lebih cepat.
 3. Filter warna wajib: `zscale` SDR ke HLG/PQ atau implementasi WebGL2 yang membaca balik frame; `format=yuv420p10le`.
 4. Batasi beban fallback software:
    - default sisi pendek 720p atau 1080p dengan peringatan durasi;
