@@ -397,6 +397,15 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 - Versi manifest dan footer: v1.15.3.
 
 
+v1.16.0 - Upload TUS resumable, progres 4 tahap, dan heartbeat
+------------------------------------------------
+
+- Server: endpoint TUS 1.0 (`POST /api/tus`, `PATCH /api/tus/:id`, `HEAD /api/tus/:id`, `POST /api/tus/:id/finish`) dengan Upload-Offset, Upload-Length, Upload-Metadata; sesi mengembalikan 409 saat offset tidak cocok dan 404 setelah hasil diambil.
+- Panel situs: unggah per chunk 8 MB dengan resume dari offset server, teks tahap Menyiapkan / Mengunggah / Server memproses / Menerima hasil beserta perkiraan sisa waktu, tombol Batalkan, dan fallback POST tunggal untuk server lama.
+- Ekstensi: host server memakai TUS lebih dulu, meneruskan progres ke kartu upload, dan mengirim ping /health tiap 20 detik selama tahap proses agar channel tetap hidup.
+- CORS: metode PATCH/HEAD dan header TUS diizinkan; header TUS diekspos ke klien.
+
+
 v1.15.9 - Dukungan container AVI, FLV, WMV, dan MPEG di jalur lokal
 ------------------------------------------------
 

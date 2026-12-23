@@ -166,6 +166,151 @@ try {
   writeFileSync(outPath, dv.buf);
   const dec = spawnSync(ff, ['-hide_banner', '-v', 'error', '-an', '-i', outPath, '-f', 'null', '-'], { encoding: 'utf8' });
   check('decode-dv81-output', dec.status === 0, dec.stderr ? dec.stderr.trim().slice(0, 120) : 'ok');
+
+  // ---- TUS resumable upload -------------------------------------------------
+  check('health-tus', hj.tus === true, `tus=${hj.tus}`);
+
+  const meta = `name ${Buffer.from('tus.mp4').toString('base64')},mode ${Buffer.from('auto').toString('base64')},hdr ${Buffer.from('off').toString('base64')}`;
+  const created = await fetch(`${base}/api/tus`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Length': String(input.length), 'Upload-Metadata': meta },
+  });
+  const loc = created.headers.get('location') || '';
+  const sid = loc.replace(/^.*\/api\/tus\//, '');
+  check('tus-create', created.status === 201 && !!sid && created.headers.get('upload-offset') === '0',
+    `status=${created.status} loc=${loc}`);
+
+  // Two chunks: the server must append and report the running offset.
+  const half = Math.floor(input.length / 2);
+  const p1 = await fetch(`${base}/api/tus/${sid}`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Offset': '0', 'Content-Type': 'application/octet-stream' },
+    body: input.subarray(0, half),
+  });
+  check('tus-patch-1', p1.status === 204 && Number(p1.headers.get('upload-offset')) === half,
+    `status=${p1.status} offset=${p1.headers.get('upload-offset')}`);
+
+  const head = await fetch(`${base}/api/tus/${sid}`, {
+    method: 'HEAD',
+    headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0' },
+  });
+  check('tus-head-offset', head.status === 200 && Number(head.headers.get('upload-offset')) === half
+      && Number(head.headers.get('upload-length')) === input.length,
+    `status=${head.status} offset=${head.headers.get('upload-offset')}`);
+
+  const wrong = await fetch(`${base}/api/tus/${sid}`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Offset': '0', 'Content-Type': 'application/octet-stream' },
+    body: input.subarray(0, 10),
+  });
+  check('tus-offset-conflict', wrong.status === 409, `status=${wrong.status}`);
+
+  const p2 = await fetch(`${base}/api/tus/${sid}`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Offset': String(half), 'Content-Type': 'application/octet-stream' },
+    body: input.subarray(half),
+  });
+  check('tus-patch-2', p2.status === 204 && Number(p2.headers.get('upload-offset')) === input.length,
+    `status=${p2.status} offset=${p2.headers.get('upload-offset')}`);
+
+  const fin = await fetch(`${base}/api/tus/${sid}/finish`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer testtoken', 'Content-Type': 'application/octet-stream' },
+  });
+  const finBuf = Buffer.from(await fin.arrayBuffer());
+  const finMetaH = fin.headers.get('x-maceng-meta');
+  const finMeta = finMetaH ? JSON.parse(Buffer.from(finMetaH, 'base64url').toString('utf8')) : null;
+  check('tus-finish', fin.status === 200 && finBuf.length > 8 && finBuf.toString('latin1', 4, 8) === 'ftyp'
+      && finMeta && finMeta.w === 160 && finMeta.h === 90,
+    `status=${fin.status} len=${finBuf.length} dims=${finMeta && finMeta.w}x${finMeta && finMeta.h}`);
+
+  const gone = await fetch(`${base}/api/tus/${sid}/finish`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer testtoken', 'Content-Type': 'application/octet-stream' },
+  });
+  check('tus-session-consumed', gone.status === 404, `status=${gone.status}`);
+
+  // ---- TUS robustness -------------------------------------------------------
+  // A PATCH that dies mid-stream must not leave its partial bytes in the file;
+  // the retry then appends from the committed offset and the result decodes.
+  {
+    const c = await fetch(`${base}/api/tus`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Length': String(input.length), 'Upload-Metadata': meta },
+    });
+    const id2 = (c.headers.get('location') || '').replace(/^.*\/api\/tus\//, '');
+
+    // Declare more bytes than we send, then abort the request: the server sees
+    // a truncated body (client destroy) with part of the chunk already written.
+    let aborted = false;
+    try {
+      const { request } = await import('node:http');
+      await new Promise((resolve, reject) => {
+        const req2 = request({
+          host: '127.0.0.1', port, path: `/api/tus/${id2}`, method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0',
+            'Upload-Offset': '0', 'Content-Type': 'application/octet-stream',
+            'Content-Length': String(half),
+          },
+        }, (res2) => { res2.resume(); });
+        req2.on('error', reject);
+        req2.write(input.subarray(0, 10));
+        setTimeout(() => { req2.destroy(); aborted = true; resolve(); }, 60);
+      });
+    } catch (_) {}
+    await new Promise((r) => setTimeout(r, 100));
+
+    const h2 = await fetch(`${base}/api/tus/${id2}`, { method: 'HEAD', headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0' } });
+    const committed = Number(h2.headers.get('upload-offset'));
+    check('tus-abort-keeps-offset', aborted && committed === 0, `aborted=${aborted} offset=${committed}`);
+
+    // Retry from the committed offset: everything must land byte-exact.
+    const r1 = await fetch(`${base}/api/tus/${id2}`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Offset': String(committed), 'Content-Type': 'application/octet-stream' },
+      body: input.subarray(committed),
+    });
+    check('tus-retry-full-body', r1.status === 204 && Number(r1.headers.get('upload-offset')) === input.length,
+      `status=${r1.status} offset=${r1.headers.get('upload-offset')}`);
+
+    const f2 = await fetch(`${base}/api/tus/${id2}/finish`, { method: 'POST', headers: { Authorization: 'Bearer testtoken', 'Content-Type': 'application/octet-stream' } });
+    const b2 = Buffer.from(await f2.arrayBuffer());
+    check('tus-retry-result-valid', f2.status === 200 && b2.length > 8 && b2.toString('latin1', 4, 8) === 'ftyp',
+      `status=${f2.status} len=${b2.length}`);
+  }
+
+  // Missing Upload-Length must be rejected, not treated as a zero-byte file.
+  {
+    const bad = await fetch(`${base}/api/tus`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Metadata': meta },
+    });
+    check('tus-requires-length', bad.status === 400, `status=${bad.status}`);
+  }
+
+  // Two concurrent PATCHes: the second must be refused while the first writes.
+  {
+    const c = await fetch(`${base}/api/tus`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Length': String(input.length), 'Upload-Metadata': meta },
+    });
+    const id3 = (c.headers.get('location') || '').replace(/^.*\/api\/tus\//, '');
+    const body = input.subarray(0, half);
+    const p = (() => fetch(`${base}/api/tus/${id3}`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Offset': '0', 'Content-Type': 'application/octet-stream' },
+      body,
+    }))();
+    const q = await fetch(`${base}/api/tus/${id3}`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer testtoken', 'Tus-Resumable': '1.0.0', 'Upload-Offset': '0', 'Content-Type': 'application/octet-stream' },
+      body,
+    });
+    const pr = await p;
+    check('tus-busy-guard', (q.status === 423 || q.status === 409) && pr.status === 204,
+      `first=${pr.status} second=${q.status}`);
+  }
 } finally {
   await new Promise((resolve) => server.close(resolve));
   rmSync(dir, { recursive: true, force: true });

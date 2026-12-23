@@ -544,11 +544,20 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         const hdrOn = !!hdr && hdr !== 'off';
         setState(card, 'uploading');
         paint(card, STAGE.readEnd);
+        let uploadPainted = STAGE.readEnd;
         const result = await Svr.run(file, {
           mode: mode === 'hq' ? 'hq' : 'auto',
           hdr: hdrOn ? hdr : 'off',
           name: file.name,
+          onProgress: (p) => {
+            // Upload is the first half of the server path; processing/download
+            // share the rest, so cap this segment short of the finished mark.
+            const pct = Math.max(0, Math.min(100, Number(p && p.pct) || 0));
+            const n = STAGE.readEnd + Math.round((pct / 100) * 25);
+            if (n > uploadPainted) { uploadPainted = n; paint(card, n); }
+          },
         });
+        paint(card, STAGE.verifyDone);
         if (!result || !result.bytes || !result.bytes.byteLength) throw new Error('Server tidak mengembalikan video. Server returned no video.');
         meta = result.meta || null;
         if (meta) { showInfo(card, file, meta); markChips(card, meta, file); }

@@ -74,6 +74,10 @@
         });
         return;
       }
+      if (data.type === 'progress') {
+        if (w.onProgress) { try { w.onProgress({ stage: data.stage || 'uploading', pct: data.pct, eta: data.eta }); } catch (_) {} }
+        return;
+      }
       if (data.type === 'error') {
         finishWaiter(w, false, new Error(String(data.message || 'Server processing failed.')));
       }
@@ -124,7 +128,7 @@
       const timer = setTimeout(() => {
         finishWaiter(waiters.get(id), false, new Error('Server processing timed out.'));
       }, ms);
-      const w = { id, resolve, reject, timer };
+      const w = { id, resolve, reject, timer, onProgress: typeof o.onProgress === 'function' ? o.onProgress : null };
       waiters.set(id, w);
       waitHostReady().then(() => {
         if (!waiters.has(id)) return;

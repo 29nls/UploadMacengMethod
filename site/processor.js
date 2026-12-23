@@ -6,6 +6,7 @@
   const serverInput = document.getElementById('procServer');
   const tokenInput = document.getElementById('procToken');
   const submitButton = document.getElementById('procSubmit');
+  const cancelButton = document.getElementById('procCancel');
   const checkButton = document.getElementById('procCheck');
   const statusEl = document.getElementById('procStatus');
   const progressEl = document.getElementById('procProgress');
@@ -32,6 +33,7 @@
   let resultUrl = '';
   let busy = false;
   let specBusy = false;
+  let abortController = null;
 
   function storageGet(key, fallback) {
     try {
@@ -58,6 +60,139 @@
     storageSet(STORAGE_KEYS.token, tokenInput.value);
     storageSet(STORAGE_KEYS.mode, modeInput.value);
     storageSet(STORAGE_KEYS.hdr, hdrInput.value);
+  }
+
+  // ---- TUS 1.0 resumable upload -------------------------------------------
+  // Chunks go up 8 MB at a time so a dropped connection resumes from the last
+  // confirmed Upload-Offset instead of restarting the whole file.
+  const TUS_CHUNK = 8 * 1024 * 1024;
+  const STAGES = { prepare: 'Menyiapkan...', uploading: 'Mengunggah', processing: 'Server memproses video', downloading: 'Menerima hasil' };
+
+  function fmtEta(sec) {
+    if (!Number.isFinite(sec) || sec <= 0) return '';
+    if (sec < 60) return `${Math.max(1, Math.round(sec))} detik`;
+    const m = Math.floor(sec / 60);
+    return `${m} menit ${Math.round(sec % 60)} detik`;
+  }
+
+  function stageText(stage, pct, eta) {
+    const label = STAGES[stage] || stage;
+    const p = Number.isFinite(pct) ? ` ${Math.round(pct)}%` : '';
+    const e = eta ? ` · sisa ${fmtEta(eta)}` : '';
+    return `${label}${p}${e}...`;
+  }
+
+  function b64(s) {
+    return btoa(unescape(encodeURIComponent(String(s))));
+  }
+
+  async function tusUpload({ base, file, mode, hdr, token, signal, onStage }) {
+    const headers = {
+      'Tus-Resumable': '1.0.0',
+      'Upload-Length': String(file.size),
+      'Upload-Metadata': `name ${b64(file.name || 'video.mp4')},mode ${b64(mode)},hdr ${b64(hdr)}`,
+      'Content-Type': 'application/octet-stream',
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const created = await fetch(`${base}/api/tus`, { method: 'POST', headers, signal });
+    if (!created.ok) {
+      let msg = `HTTP ${created.status}`;
+      try { const j = await created.json(); if (j && j.error) msg = j.error; } catch (_) {}
+      throw new Error(msg);
+    }
+    const loc = created.headers.get('Location') || '';
+    const id = loc.replace(/^.*\/api\/tus\//, '');
+    if (!id) throw new Error('Server tidak mengembalikan Location upload.');
+
+    let offset = Number(created.headers.get('Upload-Offset') || 0);
+    const startedAt = Date.now();
+    let lastBeat = 0;
+
+    const HEADERS = token ? { Authorization: `Bearer ${token}` } : {};
+    const MAX_RETRY = 5;
+    let failures = 0;
+
+    while (offset < file.size) {
+      const end = Math.min(offset + TUS_CHUNK, file.size);
+      const chunk = file.slice(offset, end);
+      let res;
+      try {
+        res = await fetch(`${base}/api/tus/${id}`, {
+          method: 'PATCH',
+          headers: {
+            ...HEADERS,
+            'Tus-Resumable': '1.0.0',
+            'Upload-Offset': String(offset),
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': String(end - offset),
+          },
+          body: chunk,
+          signal,
+        });
+      } catch (err) {
+        // Network drop / abort: AbortError must propagate, anything else is a
+        // transient failure worth resuming from the server's committed offset.
+        if (err && err.name === 'AbortError') throw err;
+        res = null;
+      }
+
+      if (!res || res.status === 409 || res.status >= 500) {
+        failures += 1;
+        if (failures > MAX_RETRY) {
+          let msg = res ? `HTTP ${res.status}` : 'Koneksi terputus. Connection lost.';
+          if (res) { try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {} }
+          throw new Error(msg);
+        }
+        // Ask the server where it actually is, then continue from there.
+        try {
+          const head = await fetch(`${base}/api/tus/${id}`, { method: 'HEAD', headers: { ...HEADERS, 'Tus-Resumable': '1.0.0' }, signal });
+          if (head.ok) {
+            const at = Number(head.headers.get('Upload-Offset'));
+            if (Number.isFinite(at)) offset = at;
+          }
+        } catch (_) {}
+        await new Promise((r) => setTimeout(r, 800 * failures));
+        continue;
+      }
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {}
+        throw new Error(msg);
+      }
+      failures = 0;
+      offset = Number(res.headers.get('Upload-Offset') || end);
+      const elapsed = (Date.now() - startedAt) / 1000;
+      const rate = offset / Math.max(0.001, elapsed);
+      const eta = rate > 0 ? (file.size - offset) / rate : NaN;
+      onStage('uploading', (offset / file.size) * 100, eta);
+      // Keep the server worker from going idle on a long upload.
+      if (Date.now() - lastBeat > 15000) {
+        lastBeat = Date.now();
+        fetch(`${base}/api/tus/${id}`, { method: 'HEAD', headers: { ...HEADERS, 'Tus-Resumable': '1.0.0' }, signal }).catch(() => {});
+      }
+    }
+
+    onStage('processing', undefined, NaN);
+    const res = await fetch(`${base}/api/tus/${id}/finish`, {
+      method: 'POST',
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/octet-stream' },
+      signal,
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {}
+      throw new Error(msg);
+    }
+    onStage('downloading', undefined, NaN);
+    const blob = await res.blob();
+    return {
+      blob,
+      meta: res.headers.get('X-Maceng-Meta'),
+      engine: res.headers.get('X-Maceng-Engine'),
+      mode: res.headers.get('X-Maceng-Mode'),
+      hdr: res.headers.get('X-Maceng-Hdr'),
+    };
   }
 
   function serverBase() {
@@ -87,6 +222,7 @@
     if (specButton) specButton.disabled = value;
     submitButton.textContent = value ? 'Memproses...' : 'Proses video';
     form.setAttribute('aria-busy', value ? 'true' : 'false');
+    if (cancelButton) cancelButton.hidden = !value;
   }
 
   function decodeMeta(value) {
@@ -660,75 +796,73 @@
     resultEl.hidden = true;
     progressEl.hidden = false;
     progressEl.value = 0;
-    setStatus('Mengunggah video ke server...');
+    setStatus(stageText('prepare'));
 
-    const url = new URL(`${base}/api/process`);
-    url.searchParams.set('mode', modeInput.value === 'hq' ? 'hq' : 'auto');
-    url.searchParams.set('hdr', hdrInput.value || 'off');
-    url.searchParams.set('name', file.name || 'video.mp4');
+    const controller = new AbortController();
+    abortController = controller;
+    const onStage = (stage, pct, eta) => {
+      if (!busy) return;
+      if (stage === 'uploading' && Number.isFinite(pct)) progressEl.value = Math.round(pct);
+      else progressEl.removeAttribute('value');
+      setStatus(stageText(stage, pct, eta));
+    };
 
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', url.toString());
-    xhr.responseType = 'blob';
-    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-    if (token()) xhr.setRequestHeader('Authorization', `Bearer ${token()}`);
-
-    xhr.upload.onprogress = (ev) => {
-      if (!ev.lengthComputable) return;
-      const pct = Math.round((ev.loaded / ev.total) * 100);
-      progressEl.value = pct;
-      setStatus(`Mengunggah ${pct}%...`);
-    };
-    xhr.upload.onload = () => {
-      progressEl.removeAttribute('value');
-      setStatus('Server sedang memproses video...');
-    };
-    xhr.onprogress = (ev) => {
-      if (ev.lengthComputable && ev.total > 0) {
-        progressEl.removeAttribute('value');
-        setStatus(`Menerima hasil ${Math.round((ev.loaded / ev.total) * 100)}%...`);
-      }
-    };
-    xhr.onerror = () => {
+    try {
+      const out = await tusUpload({
+        base,
+        file,
+        mode: modeInput.value === 'hq' ? 'hq' : 'auto',
+        hdr: hdrInput.value || 'off',
+        token: token(),
+        signal: controller.signal,
+        onStage,
+      });
       if (!busy) return;
       setBusy(false);
       progressEl.hidden = true;
-      setStatus(`Tidak bisa menghubungi server di ${base}. Pastikan server berjalan, URL benar, token cocok, dan origin diizinkan.`, 'error');
-    };
-    xhr.onabort = () => {
-      if (!busy) return;
-      setBusy(false);
-      progressEl.hidden = true;
-      setStatus('Pemrosesan dibatalkan.', 'error');
-    };
-    xhr.onload = async () => {
-      if (!busy) return;
-      setBusy(false);
-      progressEl.hidden = true;
-      if (xhr.status !== 200) {
-        const msg = await errorFromBlob(xhr.response, xhr.status);
-        setStatus(`Gagal: ${msg}`, 'error');
-        return;
-      }
-      const blob = xhr.response;
-      if (!blob || blob.size === 0) {
+      if (!out.blob || out.blob.size === 0) {
         setStatus('Server mengembalikan hasil kosong.', 'error');
         return;
       }
       if (resultUrl) URL.revokeObjectURL(resultUrl);
-      resultUrl = URL.createObjectURL(blob);
+      resultUrl = URL.createObjectURL(out.blob);
       videoEl.src = resultUrl;
       downloadEl.href = resultUrl;
       const baseName = (file.name || 'video').replace(/\.[^.]+$/, '');
       downloadEl.download = `${baseName}-maceng.mp4`;
-      renderMeta(decodeMeta(xhr.getResponseHeader('x-maceng-meta')), {
-        get: (name) => xhr.getResponseHeader(name),
+      renderMeta(decodeMeta(out.meta), {
+        get: (name) => {
+          const k = name.toLowerCase();
+          if (k === 'x-maceng-engine') return out.engine;
+          if (k === 'x-maceng-mode') return out.mode;
+          if (k === 'x-maceng-hdr') return out.hdr;
+          return null;
+        },
       });
       resultEl.hidden = false;
       setStatus('Selesai. Hasil siap diputar dan diunduh.', 'ok');
-    };
-    xhr.send(file);
+    } catch (err) {
+      if (!busy) return;
+      setBusy(false);
+      progressEl.hidden = true;
+      if (err && err.name === 'AbortError') {
+        setStatus('Pemrosesan dibatalkan.', 'error');
+      } else {
+        const msg = String(err && err.message || err);
+        setStatus(msg.startsWith('HTTP') || msg.includes('melebihi') || msg.includes('tidak cocok')
+          ? `Gagal: ${msg}`
+          : `Tidak bisa menghubungi server di ${base} (${msg}). Pastikan server berjalan, URL benar, token cocok, dan origin diizinkan.`, 'error');
+      }
+    } finally {
+      abortController = null;
+    }
   });
+
+  if (cancelButton) {
+    cancelButton.addEventListener('click', () => {
+      if (abortController) abortController.abort();
+    });
+  }
 
   checkButton.addEventListener('click', () => {
     if (!busy) checkServer(false);

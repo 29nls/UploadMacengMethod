@@ -34,41 +34,172 @@
     return s;
   }
 
+  // Chunks of 8 MB keep a dropped connection resumable: the next PATCH picks up
+  // from the server's Upload-Offset instead of restarting the default.
+  const TUS_CHUNK = 8 * 1024 * 1024;
+
+  function b64(s) {
+    try { return btoa(unescape(encodeURIComponent(String(s)))); } catch (_) { return ''; }
+  }
+
+  async function tusRun(base, data) {
+    const headers = {
+      'Tus-Resumable': '1.0.0',
+      'Upload-Length': String(data.input.byteLength),
+      'Upload-Metadata': `name ${b64(data.name || 'video.mp4')},mode ${b64(data.mode === 'hq' ? 'hq' : 'auto')},hdr ${b64(String(data.hdr || 'off'))}`,
+      'Content-Type': 'application/octet-stream',
+    };
+    if (data.token) headers.Authorization = 'Bearer ' + data.token;
+    const created = await fetch(base + '/api/tus', { method: 'POST', headers });
+    if (!created.ok) throw new Error(await errText(created));
+    const loc = created.headers.get('Location') || '';
+    const sid = loc.replace(/^.*\/api\/tus\//, '');
+    if (!sid) throw new Error('Server tidak mengembalikan Location upload.');
+
+    let offset = Number(created.headers.get('Upload-Offset') || 0);
+    const total = data.input.byteLength;
+    const startedAt = Date.now();
+    let lastBeat = 0;
+    const HEADERS = data.token ? { Authorization: 'Bearer ' + data.token } : {};
+    const MAX_RETRY = 5;
+    let failures = 0;
+    while (offset < total) {
+      const end = Math.min(offset + TUS_CHUNK, total);
+      let res;
+      try {
+        res = await fetch(base + '/api/tus/' + sid, {
+          method: 'PATCH',
+          headers: {
+            ...HEADERS,
+            'Tus-Resumable': '1.0.0',
+            'Upload-Offset': String(offset),
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': String(end - offset),
+          },
+          body: data.input.slice(offset, end),
+        });
+      } catch (_) {
+        res = null;
+      }
+
+      if (!res || res.status === 409 || res.status >= 500) {
+        failures += 1;
+        if (failures > MAX_RETRY) {
+          throw new Error(res ? await errText(res) : 'Koneksi terputus. Connection lost.');
+        }
+        // Re-read the committed offset and continue from there.
+        try {
+          const head = await fetch(base + '/api/tus/' + sid, { method: 'HEAD', headers: { ...HEADERS, 'Tus-Resumable': '1.0.0' } });
+          if (head.ok) {
+            const at = Number(head.headers.get('Upload-Offset'));
+            if (Number.isFinite(at)) offset = at;
+          }
+        } catch (_) {}
+        await new Promise((r) => setTimeout(r, 800 * failures));
+        continue;
+      }
+      if (!res.ok) throw new Error(await errText(res));
+      failures = 0;
+      offset = Number(res.headers.get('Upload-Offset') || end);
+      if (typeof data.onProgress === 'function') {
+        const elapsed = (Date.now() - startedAt) / 1000;
+        const rate = offset / Math.max(0.001, elapsed);
+        data.onProgress(offset / total, rate > 0 ? (total - offset) / rate : NaN);
+      }
+      if (Date.now() - lastBeat > 15000) {
+        lastBeat = Date.now();
+        fetch(base + '/api/tus/' + sid, { method: 'HEAD', headers: data.token ? { Authorization: 'Bearer ' + data.token } : {} }).catch(() => {});
+      }
+    }
+
+    // Processing can take minutes. A lightweight /health ping every 20s keeps
+    // the channel warm and lets us notice the server disappearing early.
+    const hb = setInterval(() => {
+      fetch(base + '/health', { method: 'GET', cache: 'no-store' }).catch(() => {});
+    }, 20000);
+    let res;
+    try {
+      res = await fetch(base + '/api/tus/' + sid + '/finish', {
+        method: 'POST',
+        headers: { ...(data.token ? { Authorization: 'Bearer ' + data.token } : {}), 'Content-Type': 'application/octet-stream' },
+      });
+    } finally {
+      clearInterval(hb);
+    }
+    if (!res.ok) throw new Error(await errText(res));
+    const out = await res.arrayBuffer();
+    return {
+      out,
+      metaHeader: res.headers.get('X-Maceng-Meta'),
+      engine: res.headers.get('X-Maceng-Engine') || '',
+    };
+  }
+
+  async function errText(res) {
+    let msg = 'Server error (' + res.status + ')';
+    try {
+      const j = await res.json();
+      if (j && j.error) msg = String(j.error);
+    } catch (_) {
+      try { const t = await res.text(); if (t) msg = t.slice(0, 300); } catch (_) {}
+    }
+    return msg;
+  }
+
   async function runJob(data, source, origin) {
     const id = data.id;
     try {
       const base = cleanUrl(data.url);
-      const query = new URLSearchParams();
-      query.set('mode', data.mode === 'hq' ? 'hq' : 'auto');
-      query.set('hdr', String(data.hdr || 'off'));
-      if (data.name) query.set('name', String(data.name).slice(0, 200));
-      const headers = { 'Content-Type': 'application/octet-stream' };
-      if (data.token) headers.Authorization = 'Bearer ' + data.token;
-      const res = await fetch(base + '/api/process?' + query.toString(), {
-        method: 'POST',
-        headers,
-        body: data.input,
-      });
-      if (!res.ok) {
-        let msg = 'Server error (' + res.status + ')';
+      const stopped = { aborted: false };
+      data.onProgress = (ratio, eta) => {
+        if (stopped.aborted) return;
+        reply(source, origin, { maceng: 'server', type: 'progress', id, stage: 'uploading', pct: Math.round(ratio * 100), eta });
+      };
+      // Upload through TUS when the server advertises it, else fall back to the
+      // single POST (older servers).
+      let out, metaHeader, engine;
+      if (data.tus !== false) {
         try {
-          const j = await res.json();
-          if (j && j.error) msg = String(j.error);
-        } catch (_) {
-          try { const t = await res.text(); if (t) msg = t.slice(0, 300); } catch (_) {}
+          const r = await tusRun(base, data);
+          out = r.out; metaHeader = r.metaHeader; engine = r.engine;
+        } catch (err) {
+          if (/HTTP 404|Not found/i.test(String(err && err.message))) {
+            const legacy = await legacyRun(base, data);
+            out = legacy.out; metaHeader = legacy.metaHeader; engine = legacy.engine;
+          } else throw err;
         }
-        throw new Error(msg);
+      } else {
+        const legacy = await legacyRun(base, data);
+        out = legacy.out; metaHeader = legacy.metaHeader; engine = legacy.engine;
       }
-      const out = await res.arrayBuffer();
       if (!looksLikeMp4(out)) throw new Error('Server menghasilkan file tidak valid. Server returned an invalid MP4.');
-      const meta = decodeMeta(res.headers.get('X-Maceng-Meta'));
-      const engine = res.headers.get('X-Maceng-Engine') || '';
+      const meta = decodeMeta(metaHeader);
       reply(source, origin, { maceng: 'server', type: 'done', id, output: out, meta, engine }, [out]);
     } catch (err) {
       reply(source, origin, { maceng: 'server', type: 'error', id, message: String(err && err.message || err) });
     } finally {
       active = false;
     }
+  }
+
+  async function legacyRun(base, data) {
+    const query = new URLSearchParams();
+    query.set('mode', data.mode === 'hq' ? 'hq' : 'auto');
+    query.set('hdr', String(data.hdr || 'off'));
+    if (data.name) query.set('name', String(data.name).slice(0, 200));
+    const headers = { 'Content-Type': 'application/octet-stream' };
+    if (data.token) headers.Authorization = 'Bearer ' + data.token;
+    const res = await fetch(base + '/api/process?' + query.toString(), {
+      method: 'POST',
+      headers,
+      body: data.input,
+    });
+    if (!res.ok) throw new Error(await errText(res));
+    return {
+      out: await res.arrayBuffer(),
+      metaHeader: res.headers.get('X-Maceng-Meta'),
+      engine: res.headers.get('X-Maceng-Engine') || '',
+    };
   }
 
   window.addEventListener('message', (e) => {
