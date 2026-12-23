@@ -190,14 +190,36 @@ async function run() {
       'err=' + (err && err.message) + ' posts=' + JSON.stringify(posts.map((p) => p.msg.type)));
   }
   {
-    // host load never completes -> unavailable after the ready timeout
+    // host load never completes -> unavailable after the ready timeout, with a reason
     const t = setup({ noLoad: true });
     let err = null;
     await Promise.race([
       t.R.run(t.mkBuf(32)).catch((e) => { err = e; }),
       new Promise((r) => setTimeout(r, 11000)),
     ]);
-    record('9-host-not-ready', !!err && /tidak tersedia|unavailable/i.test(err.message), 'err=' + (err && err.message));
+    record('9-host-not-ready',
+      !!err && /tidak tersedia|unavailable/i.test(err.message) && /tidak merespons|not responding/i.test(err.message),
+      'err=' + (err && err.message));
+  }
+  {
+    // the host's explicit 'ready' ping completes the handshake even when the
+    // iframe's load event never fires (page may drop or reuse the node).
+    let sent = null;
+    const t = setup({
+      noLoad: true,
+      host: (frame, msg) => {
+        if (msg.type !== 'run') return;
+        sent = msg;
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(48) });
+      },
+    });
+    const pending = t.R.run(t.mkBuf(32, 1));
+    await new Promise((r) => setTimeout(r, 50));
+    t.fromHost(t.frames[0], { maceng: 'reencode', type: 'ready' });
+    const out = await pending;
+    record('9b-ready-ping',
+      !!sent && sent.type === 'run' && out && out.length === 48 && out[4] === 0x66,
+      'sent=' + (sent && sent.type) + ' out=' + (out && out.length));
   }
   {
     // no runtime / no document -> unavailable immediately

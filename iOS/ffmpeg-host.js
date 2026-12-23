@@ -97,6 +97,9 @@
     }
   });
   // Readiness is signalled by the iframe's load event on the content-script
-  // side (the host script runs synchronously before load fires); no '*'
-  // broadcast is posted from here.
+  // side, plus this explicit ping so a missed load never strands the caller.
+  try {
+    const parentWin = window.parent && window.parent !== window ? window.parent : null;
+    if (parentWin) parentWin.postMessage({ maceng: 'reencode', type: 'ready' }, '*');
+  } catch (_) {}
 })();

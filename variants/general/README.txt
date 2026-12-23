@@ -397,6 +397,18 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 - Versi manifest dan footer: v1.15.3.
 
 
+v1.15.5 - Host encoder lokal tahan iframe hilang
+=====================================================================
+- ffmpeg-host.js mengirim ping "ready" ke parent saat skrip host selesai
+  dimuat, sehingga handshake tidak bergantung pada event load iframe saja.
+- reencode.js: bila iframe host dihapus halaman, waitHostReady memasang
+  ulang iframe secara berkala; pesan galat "Local encoder unavailable"
+  kini menyebutkan alasannya (iframe dihapus, tidak ada window, atau
+  halaman host tidak merespons).
+- Test regresi 9b-ready-ping dan 9-host-not-ready (dengan alasan)
+  ditambahkan; test-reencode 28/28 lulus.
+- Versi manifest dan footer: v1.15.5.
+
 
 v1.15.4 - HDR lokal tetap jalan tanpa encoder HEVC hardware
 =====================================================================

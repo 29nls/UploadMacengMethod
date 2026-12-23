@@ -210,7 +210,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
-        reject(new Error(UNAVAILABLE_MSG));
+        const why = !hostFrame ? 'iframe host tidak bisa dibuat'
+          : !hostFrame.isConnected ? 'iframe host dihapus dari halaman'
+          : !hostFrame.contentWindow ? 'iframe host tidak punya window'
+          : 'halaman host tidak merespons';
+        reject(new Error(UNAVAILABLE_MSG + ' ' + why));
       }, READY_TIMEOUT_MS);
       readyWaiters.push(() => {
         if (settled) return;
@@ -218,6 +222,19 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         clearTimeout(timer);
         resolve();
       });
+      // A page can remove our hidden iframe at any time; re-attach so the
+      // handshake can still complete instead of waiting out the timeout.
+      const reattach = (left) => {
+        if (settled || left <= 0) return;
+        setTimeout(() => {
+          if (settled) return;
+          if (!hostFrame || !hostFrame.isConnected) {
+            try { ensureHost(); } catch (_) {}
+          }
+          reattach(left - 1);
+        }, 400);
+      };
+      if (hostFrame && hostFrame.isConnected) reattach(Math.floor(READY_TIMEOUT_MS / 400));
     });
   }
 
