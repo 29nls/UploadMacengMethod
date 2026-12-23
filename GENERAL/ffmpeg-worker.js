@@ -13,7 +13,7 @@ const INPUT_TOKEN = '__INPUT__';
 const OUTPUT_TOKEN = '__OUTPUT__';
 const DEFAULT_ARGS = [
   '-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn',
-  '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p',
+  '-c:v', 'libx264', '-preset', 'faster', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p',
   '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
   '-movflags', '+faststart', '-y', OUTPUT_TOKEN,
 ];

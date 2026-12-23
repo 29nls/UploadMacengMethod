@@ -292,7 +292,7 @@ async function run() {
     const a = t.R.buildArgs(base, 'auto');
     record('14-args-auto',
       typeof t.R.buildArgs === 'function'
-      && has(a, '-i', '__INPUT__') && has(a, '-c:v', 'libx264') && has(a, '-preset', 'veryfast')
+      && has(a, '-i', '__INPUT__') && has(a, '-c:v', 'libx264') && has(a, '-preset', 'faster')
       && has(a, '-profile:v', 'high') && has(a, '-b:v', '4385k') && has(a, '-r', '30/1')
       && has(a, '-color_trc', 'bt709') && has(a, '-movflags', '+faststart')
       && has(a, '-y', '__OUTPUT__') && a.some((x) => x.startsWith('scale=')),

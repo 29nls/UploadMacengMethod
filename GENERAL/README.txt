@@ -397,6 +397,12 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 - Versi manifest dan footer: v1.15.3.
 
 
+v1.15.6 - Encoder lokal memakai preset yang tidak macet
+------------------------------------------------
+
+- Preset x264 di jalur encode lokal diganti dari veryfast ke faster: preset veryfast macet di FFmpeg.wasm sehingga encode ulang gagal dengan pesan encoder lokal tidak tersedia.
+- Versi manifest dan footer: v1.15.6.
+
 v1.15.5 - Host encoder lokal tahan iframe hilang
 =====================================================================
 - ffmpeg-host.js mengirim ping "ready" ke parent saat skrip host selesai

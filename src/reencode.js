@@ -78,7 +78,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     const fps = fpsArg(m);
     if (fps) args.push('-r', fps);
     const kbps = targetBitrateKbps(m, hq ? 'hq' : 'auto');
-    args.push('-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p');
+    args.push('-c:v', 'libx264', '-preset', 'faster', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p');
     if (kbps > 0) args.push('-b:v', kbps + 'k');
     else args.push('-crf', String(DEFAULT_CRF));
     args.push(...colorArgs(m ? m.hdrMode : 'sdr'));
