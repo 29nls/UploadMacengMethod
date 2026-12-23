@@ -296,6 +296,13 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     renderAnalysis(card, meta);
     card.classList.add('has-file');
   }
+  // Patching always yields an ISO-BMFF MP4; an .mkv source name would make
+  // TikTok Studio's uploader reject the bytes it is handed.
+  function mp4Name(name) {
+    const s = String(name || '');
+    return /\.mkv$/i.test(s) ? s.replace(/\.mkv$/i, '.mp4') : s;
+  }
+
   // One buffer for the whole file: the page holds this single copy plus the
   // patcher's own output, regardless of how chunks arrive.
   async function readAll(file, card) {
@@ -521,7 +528,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         if (meta) { showInfo(card, file, meta); markChips(card, meta, file); }
         setState(card, 'downloading');
         paint(card, STAGE.verifyDone);
-        out = new File([result.bytes], file.name, { type: 'video/mp4', lastModified: Date.now() });
+        out = new File([result.bytes], mp4Name(file.name), { type: 'video/mp4', lastModified: Date.now() });
       } else {
         const bytes = await readAll(file, card);
         setState(card, 'analyzing');
@@ -565,7 +572,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         }
 
         setState(card, 'preparing');
-        out = new File([res.bytes], file.name, { type: 'video/mp4', lastModified: Date.now() });
+        out = new File([res.bytes], mp4Name(file.name), { type: 'video/mp4', lastModified: Date.now() });
       }
     } catch (err) {
       note = S('fail') + (err && err.message ? err.message : err);

@@ -405,6 +405,13 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 - Versi manifest dan footer: v1.15.3.
 
 
+v1.15.7 - File MKV dikirim sebagai .mp4 dan encode lokal gagal cepat
+------------------------------------------------
+
+- Video hasil patch dari sumber .mkv sekarang dikirim ke TikTok dengan nama .mp4, karena TikTok Studio menolak byte MP4 dengan ekstensi .mkv.
+- Watchdog encode lokal: bila encoder wasm tidak melaporkan progres selama 4 menit, proses dihentikan dengan pesan yang meminta memakai Server atau memperkecil file, bukan menggantung sampai batas 15 menit.
+- Versi manifest dan footer: v1.15.7.
+
 v1.15.6 - Encoder lokal memakai preset yang tidak macet
 ------------------------------------------------
 

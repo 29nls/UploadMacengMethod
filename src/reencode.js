@@ -27,6 +27,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   const TOO_LARGE_MSG = 'File > 512 MB tidak dapat di-encode ulang. File too large to re-encode (max 512 MB).';
   const UNAVAILABLE_MSG = 'Encoder lokal tidak tersedia. Local encoder unavailable.';
   const BAD_OUTPUT_MSG = 'Hasil encode ulang tidak valid. Re-encoded output is invalid.';
+  const STALL_MSG = 'File terlalu besar untuk encode lokal / terlalu lama tanpa progres. Aktifkan Server di Pengaturan atau perkecil file. Too large for the local encoder. Enable Server in Settings or use a smaller file.';
 
   // Encode targets derived from source metadata: downscale so the short edge is at most 1080 and keep dimensions even for x264.
   const SCALE_FILTER = "scale=w='if(gt(min(iw\\,ih)\\,1080)\\,if(gt(iw\\,ih)\\,trunc(iw*1080/ih/2)*2\\,1080)\\,trunc(iw/2)*2)':h='if(gt(min(iw\\,ih)\\,1080)\\,if(gt(iw\\,ih)\\,1080\\,trunc(ih*1080/iw/2)*2)\\,trunc(ih/2)*2)'";
@@ -149,6 +150,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     if (!w || !waiters.has(w.id)) return;
     waiters.delete(w.id);
     clearTimeout(w.timer);
+    if (w.stall) clearTimeout(w.stall.timer);
     if (ok) w.resolve(value); else w.reject(value);
   }
   function markHostReady() {
@@ -176,6 +178,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       const w = waiters.get(data.id);
       if (!w) return;
       if (data.type === 'progress') {
+        if (w.stall) w.stall.touch();
         if (typeof w.onProgress === 'function' && typeof data.progress === 'number' && isFinite(data.progress)) {
           try { w.onProgress(Math.max(0, Math.min(1, data.progress))); } catch (_) {}
         }
@@ -270,7 +273,27 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         finishWaiter(w, false, new Error('Encode ulang melebihi batas waktu. Re-encode timed out.'));
         try { sendToHost({ maceng: MSG, type: 'abort', id }); } catch (_) {}
       }, ms);
-      const w = { id, resolve, reject, onProgress: o.onProgress, timer };
+      // The wasm core reports no progress of its own, so a big file looks
+      // frozen for the whole 15-minute budget. Fail early with an actionable
+      // message instead of leaving the card on "Re-encoding…".
+      // A real progress message (if the core ever sends one) re-arms it.
+      const STALL_MS = 240000;
+      const onStall = () => {
+        const w = waiters.get(id);
+        if (!w) return;
+        finishWaiter(w, false, new Error(STALL_MSG));
+        try { sendToHost({ maceng: MSG, type: 'abort', id }); } catch (_) {}
+      };
+      // A caller-supplied short timeout (tests, scripts) owns its own deadline.
+      const stall = {
+        timer: ms > STALL_MS ? setTimeout(onStall, STALL_MS) : null,
+        touch() {
+          if (!this.timer) return;
+          clearTimeout(this.timer);
+          this.timer = setTimeout(onStall, STALL_MS);
+        },
+      };
+      const w = { id, resolve, reject, onProgress: o.onProgress, timer, stall };
       waiters.set(id, w);
       waitHostReady().then(() => {
         if (!waiters.has(id)) return;

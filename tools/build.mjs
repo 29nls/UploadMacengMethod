@@ -15,8 +15,8 @@ const VARIANTS = path.join(ROOT, 'variants');
 
 // Single source of truth for every value that differs between the two packages.
 const VARIANTS_CONFIG = {
-  general: { out: 'GENERAL', tokens: { VERSION: '1.15.6', FOOTER_VERSION: 'v1.15.6' } },
-  ios: { out: 'iOS', tokens: { VERSION: '1.15.6', FOOTER_VERSION: 'v1.15.6' } },
+  general: { out: 'GENERAL', tokens: { VERSION: '1.15.7', FOOTER_VERSION: 'v1.15.7' } },
+  ios: { out: 'iOS', tokens: { VERSION: '1.15.7', FOOTER_VERSION: 'v1.15.7' } },
 };
 
 const TOKEN_RE = /\{\{([A-Za-z0-9_]+)\}\}/g;

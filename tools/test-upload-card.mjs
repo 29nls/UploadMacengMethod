@@ -720,6 +720,28 @@ async function run() {
       'calls=' + JSON.stringify(calls) + ' state=' + (card && card.dataset.state) + ' delivered=' + (delivered && delivered.bytes && delivered.bytes.length));
   }
   {
+    // A patched video is always MP4 bytes, so an .mkv source must reach TikTok
+    // under an .mp4 name or its uploader rejects the file.
+    load({
+      serverUrl: 'https://api.example.com',
+      server: {
+        configure: () => {},
+        run: async () => ({
+          bytes: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
+          meta: { w: 1080, h: 1920, fps: 30, bitrate: 5e6, codec: 'H.264', codecKey: 'avc', container: 'MKV', atoms: [], moovChildren: [], tags: [], warnings: [] },
+        }),
+      },
+    });
+    const fx = uploadPage({ text: 'Select video' });
+    fx.input.pickHandler = () => pick(fx.input, 'sample.mkv');
+    await decorateWait();
+    overlay().click();
+    await settle(40);
+    const names = filesOf(fx.input);
+    record('2-mkv-rename', 'mkv source is delivered to TikTok as .mp4',
+      names.length === 1 && names[0] === 'sample.mp4', 'names=' + JSON.stringify(names));
+  }
+  {
     // Default install (no macengServerUrl stored) must process in the browser even
     // when a server client happens to be present.
     const calls = [];

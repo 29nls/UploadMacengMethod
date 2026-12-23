@@ -15,7 +15,7 @@ const EXT_ORIGIN = 'chrome-extension://maceng';
 const results = [];
 const record = (id, ok, detail) => results.push({ id, ok: !!ok, detail: detail || '' });
 
-function setup({ host, noDocument = false, noRuntime = false, noLoad = false, hardware = null } = {}) {
+function setup({ host, noDocument = false, noRuntime = false, noLoad = false, hardware = null, timeScale = 0 } = {}) {
   const frames = [];
   const winListeners = {};
   class FakeIframe {
@@ -38,7 +38,7 @@ function setup({ host, noDocument = false, noRuntime = false, noLoad = false, ha
     fire(type) { for (const fn of this.listeners[type] || []) fn({ type }); }
   }
   const sandbox = {
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    setTimeout: (fn, ms) => setTimeout(fn, timeScale ? ms / timeScale : ms),
     clearTimeout: (id) => clearTimeout(id),
     URL,
     console: { log() {}, warn() {}, error() {} },
@@ -188,6 +188,17 @@ async function run() {
     record('8-timeout-aborts',
       !!err && /batas waktu|timed out/i.test(err.message) && aborted,
       'err=' + (err && err.message) + ' posts=' + JSON.stringify(posts.map((p) => p.msg.type)));
+  }
+  {
+    // A silent encoder (the wasm core reports no progress) must fail with the
+    // stall message well before the 15-minute budget, and abort the job.
+    const t = setup({ host: () => {}, timeScale: 6000 });
+    let err = null;
+    try { await t.R.run(t.mkBuf(32)); } catch (e) { err = e; }
+    const posts = t.frames[0].contentWindow.posts;
+    record('8b-stall-watchdog',
+      !!err && /terlalu besar|too large/i.test(err.message) && posts.some((p) => p.msg.type === 'abort'),
+      'err=' + (err && err.message));
   }
   {
     // host load never completes -> unavailable after the ready timeout, with a reason
