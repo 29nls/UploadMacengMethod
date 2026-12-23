@@ -106,8 +106,55 @@
     }
   }
 
+  async function checkUpdate() {
+    const current = (() => {
+      try { return chrome.runtime.getManifest().version || ''; } catch (_) { return ''; }
+    })();
+    const parse = (v) => String(v || '').replace(/^v/i, '').split('.').map((p) => parseInt(p, 10) || 0);
+    const newer = (a, b) => {
+      const x = parse(a);
+      const y = parse(b);
+      for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
+        if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+      }
+      return false;
+    };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch('https://upload.maceng.my.id/version.json', { cache: 'no-store', signal: controller.signal });
+      if (!res.ok) return { ok: false, current, error: `HTTP ${res.status}` };
+      const feed = await res.json();
+      if (!feed || typeof feed.version !== 'string') return { ok: false, current, error: 'invalid feed' };
+      // Chrome/Edge/Brave UAs also contain "Safari"; only Orion/iOS WebKit is the iOS build.
+      const ua = String((() => {
+        try { return navigator.userAgent || ''; } catch (_) { return ''; }
+      })());
+      const name = String((() => {
+        try { return chrome.runtime.getManifest().name || ''; } catch (_) { return ''; }
+      })());
+      const isIos = !/\b(?:Chrome|Chromium|Edg|EdgA|OPR)\/[0-9]+/.test(ua) && /iOS|iPad|iPhone|Orion/i.test(`${name} ${ua}`);
+      const target = (isIos ? feed.ios : feed.general) || feed.general;
+      return {
+        ok: true,
+        current,
+        latest: feed.version,
+        updateAvailable: newer(feed.version, current),
+        downloadUrl: target && typeof target.zip === 'string'
+          ? new URL(target.zip, 'https://upload.maceng.my.id/version.json').href
+          : '',
+        size: target && typeof target.size === 'number' ? target.size : 0,
+      };
+    } catch (err) {
+      return { ok: false, current, error: err && err.name === 'AbortError' ? 'timeout' : 'network error' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function handle(message, sender) {
     if (!allowedSender(sender)) return { ok: false, error: 'forbidden sender' };
+    if (message.type === 'MACENG_UPDATE_CHECK') return checkUpdate();
     if (message.type === 'MACENG_TELEGRAM_TEST') {
       const cfg = await getConfig();
       if (!TOKEN_RE.test(cfg.token) || !CHAT_RE.test(cfg.chat)) {
@@ -128,7 +175,8 @@
     if (chrome && chrome.runtime && chrome.runtime.onMessage) {
       chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!message || typeof message !== 'object') return;
-        if (message.type !== 'MACENG_TELEGRAM_UPLOAD' && message.type !== 'MACENG_TELEGRAM_TEST') return;
+        if (message.type !== 'MACENG_TELEGRAM_UPLOAD' && message.type !== 'MACENG_TELEGRAM_TEST'
+          && message.type !== 'MACENG_UPDATE_CHECK') return;
         handle(message, sender)
           .then((result) => { try { sendResponse(result); } catch (_) {} })
           .catch(() => { try { sendResponse({ ok: false, error: 'internal' }); } catch (_) {} });

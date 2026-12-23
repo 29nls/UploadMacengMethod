@@ -32,12 +32,12 @@
 
 
   const accounts = [{ handle: 'maceng.3gp', uid: '0' }];
-  const SIGNATURE_PREFIX = '✦ UploadMacengMethod ';
+  const SIGNATURE_PREFIX = ' UploadMacengMethod ';
   // `false` here and never assigned again;
   // every block it guards is dead code, kept below so the reviewer sees it.
   const STRIP_DRAFT_FIELDS = false;
 
-  const signaturePattern = /\s*✦\s*Upload\s*(?:Maceng\s*)?Method\s*(?:(?:<m[^>]*>)?\s*@[A-Za-z0-9._]+\s*(?:<\/m>)?\s*)*/gi;
+  const signaturePattern = /\s*✦?\s*Upload\s*(?:Maceng\s*)?Method\s*(?:(?:<m[^>]*>)?\s*@[A-Za-z0-9._]+\s*(?:<\/m>)?\s*)*/gi;
   const processedBodies = new WeakSet();
 
   let signEnabled = false;

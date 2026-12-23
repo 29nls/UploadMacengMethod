@@ -76,7 +76,7 @@ const SHIPPED_HANDLE = 'maceng.3gp'; // account literal in the current shipped s
 const UID = '7351554831486735366';
 const SEC_UID = 'MS4wLjABAAAAmacengsec';
 const SIGNATURE = '✦ Upload Method ';
-const SHIPPED_SIGNATURE = '✦ UploadMacengMethod ';
+const SHIPPED_SIGNATURE = ' UploadMacengMethod ';
 const ORIGINAL_SIGNATURE_ESCAPED = '✦\\x20Upload\\x20Method\\x20'; // fixture literal encoding
 const SIGNATURE_TEXT = SIGNATURE + '@' + HANDLE;
 
@@ -1004,7 +1004,7 @@ for (const caseDef of CASES) {
 }
 
 // real shipped signature/handle check: the unmodified shipped source must sign
-// with ✦ UploadMacengMethod @maceng.3gp, mention hashtag_name maceng.3gp with
+// with " UploadMacengMethod @maceng.3gp", mention hashtag_name maceng.3gp with
 // offsets that slice to it, keep the old prefix out of the body, use user_id '0'
 // and issue no account lookup. Seeded captions additionally prove
 // that legacy ✦ Upload Method @hidzz.kyy and new-signature captions are both

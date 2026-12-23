@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UploadMacengMethod Local",
-  "version": "1.15.7",
+  "version": "1.15.8",
   "description": "UploadMacengMethod v1.14: browser-local MP4 faststart patch, GPU WebCodecs HDR encode, and FFmpeg fallback for TikTok Studio.",
   "minimum_chrome_version": "111",
   "action": {
@@ -31,7 +31,8 @@
   "host_permissions": [
     "https://*.tiktok.com/*",
     "https://tiktok.com/*",
-    "https://api.telegram.org/*"
+    "https://api.telegram.org/*",
+    "https://upload.maceng.my.id/*"
   ],
   "content_scripts": [
     {

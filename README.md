@@ -13,13 +13,14 @@ Tidak ada analitik. Video tidak dikirim ke mana pun saat mode lokal aktif. Reque
 - **amve Dolby Vision**: payload `amve` 8 byte dari video sample entry sumber disalin ke output WebCodecs dan disuntikkan ke video `stsd` saat encode ulang (opsi `sourceAmve`); box yang sudah ada tidak diduplikasi.
 - **Konversi HDR lokal (opsional)**: `macengHdr` (default `off`) mengubah video SDR menjadi 10-bit BT.2020 HEVC Main10 di browser: **Rec.2100 HLG**, **HDR10+** (SEI ST 2094-40), **Dolby Vision 8.4 (HLG)**, atau **Dolby Vision 8.1 (HDR10)**. Jalur utama memakai WebCodecs HEVC Main10 hardware + WebGL2; bila perangkat tidak punya encoder HEVC Main10 hardware, ekstensi otomatis memakai `libx265` 10-bit dari FFmpeg.wasm bawaan (`@ffmpeg/core-mt`) sehingga tetap 100% lokal meski lebih lambat. Dolby Vision memakai RPU Profile 8 valid dari template, bukan encoder tersertifikasi Dolby. Jika URL server opsional diisi, konversi HDR memakai `libx265` native di server. TikTok melakukan encode ulang upload dan dapat menurunkan HDR ke SDR secara asinkron; **HLG** adalah mode paling kompatibel. Pemutaran HDR dan boost kecerahan layar bergantung pada TikTok dan perangkat.
 - **Kartu upload di TikTok Studio**: overlay, progres, info video (resolusi/FPS/bitrate/codec), dan panel **Analysis** opsional (atom, metadata, peringatan).
-- **Signature & mention opsional**: caption `✦ UploadMacengMethod @maceng.3gp` + mention statis (`user_id: '0'`, tanpa lookup akun/request jaringan). Default **MATI**; aktifkan di Pengaturan.
+- **Signature & mention opsional**: caption ` UploadMacengMethod @maceng.3gp` + mention statis (`user_id: '0'`, tanpa lookup akun/request jaringan). Default **MATI**; aktifkan di Pengaturan.
 - **Normalisasi payload publish opsional**: menghapus field `draft`, `canvas_config`, `vedit_segment_info`, memaksa `post_type`/`enter_post_page_from`, dan menjaga flag saved sound (`music_id_string`, `application`) serta `has_original_audio`. Default **MATI**; aktifkan di Pengaturan.
 - **Mode desktop opsional**: DNR rule khusus `main_frame` + spoof UA desktop di browser HP. Default **MATI**; aktifkan di Pengaturan lalu reload TikTok Studio.
 - **Notifikasi upload Telegram opsional**: setelah video ter-patch diserahkan ke input upload TikTok Studio, service worker mengirim pesan singkat ke bot Telegram (hanya nama file, ukuran, resolusi, FPS, codec; file video tidak pernah dikirim). Default **MATI**; token bot dan chat ID disimpan lokal di `chrome.storage.local`.
 - **Server pemrosesan opsional**: biarkan URL server kosong untuk pemrosesan 100% lokal di browser. Untuk memakai server (lokal atau VPS), isi URL `https://...` dan token yang sama dengan `MACENG_SERVER_TOKEN` di Pengaturan.
 - **Panel pemrosesan di website**: `upload.maceng.my.id` bisa memproses video memakai server lokal yang sedang berjalan di mesin pengunjung; cukup buka halaman, pilih file, mode, dan HDR.
 - **Pengaturan & About**: bilingual EN/ID, pengaturan mode encode dan normalisasi payload, status izin, disclaimer non-afiliasi.
+- **Cek pembaruan**: tombol **Check for updates** di Pengaturan membaca `https://upload.maceng.my.id/version.json`, membandingkan dengan versi terpasang, dan menampilkan tombol unduh ZIP bila ada versi baru. Pembaruan tidak dipasang otomatis (ekstensi unpacked tidak bisa memasang sendiri): unduh ZIP, ekstrak menimpa folder yang dimuat, lalu Reload di `chrome://extensions`.
 - **Ikon ekstensi**: ikon 16/32/48/128 dari monogram M di `icons/`.
 
 ## Pasang
@@ -50,7 +51,7 @@ Buka ikon gerigi di header popup (atau `chrome://extensions` → Details → Ext
 | Uploader | `macengPatcher` | ON | Mengaktifkan kartu/patcher di TikTok Studio |
 | Mode encode | `macengMode` | `auto` | `auto`: FastStart dulu lalu fallback encode ulang. `hq`: selalu encode ulang kualitas tinggi (sisi pendek ≤1080, FPS dan tag HDR dipertahankan) lalu patch |
 | Konversi HDR | `macengHdr` | `off` | `off` / `hlg` / `hdr10plus` / `dv84` / `dv81`; encode HEVC Main10 hardware lewat WebCodecs + WebGL2 |
-| Signature & mention caption | `macengSign` | OFF | Menambahkan caption `✦ UploadMacengMethod @maceng.3gp` saat publish |
+| Signature & mention caption | `macengSign` | OFF | Menambahkan caption ` UploadMacengMethod @maceng.3gp` saat publish |
 | Normalisasi payload publish | `macengNormalize` | OFF | Menormalkan payload publish (draft/canvas/vedit, post type, saved sound, original audio) |
 | Mode desktop | `macengDesktop` | OFF | Spoof UA + viewport desktop di browser HP (perlu reload) |
 | Notifikasi upload Telegram | `macengTgEnabled`, `macengTgToken`, `macengTgChat` | OFF / kosong | Kirim pesan singkat ke `api.telegram.org` saat video siap diunggah di TikTok Studio; ada tombol **Kirim Tes** |

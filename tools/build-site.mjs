@@ -58,9 +58,25 @@ const html = readFileSync(path.join(ROOT, 'site', 'index.html'), 'utf8')
 if (/\{\{[A-Z0-9_]+\}\}/.test(html)) throw new Error('Unresolved site token');
 
  writeFileSync(path.join(OUT, 'index.html'), html);
+
+// Update feed read by the extension's update check (update.js / update-worker.js).
+const sizeOf = (zipName) => statSync(path.join(DOWNLOADS, zipName)).size;
+writeFileSync(
+  path.join(OUT, 'version.json'),
+  JSON.stringify(
+    {
+      version,
+      general: { zip: `downloads/${zips.GENERAL.name}`, size: sizeOf(zips.GENERAL.name) },
+      ios: { zip: `downloads/${zips.iOS.name}`, size: sizeOf(zips.iOS.name) },
+    },
+    null,
+    2
+  ) + '\n'
+);
 copyFileSync(path.join(ROOT, 'site', 'processor.js'), path.join(OUT, 'processor.js'));
 for (const file of ['LICENSE', 'NOTICE', 'README.md']) {
   copyFileSync(path.join(ROOT, file), path.join(OUT, file));
 }
 
 console.log(`site: ${version} -> dist-site (${zips.GENERAL.name} ${size(zips.GENERAL.name)}, ${zips.iOS.name} ${size(zips.iOS.name)})`);
+console.log(`update feed: version.json -> ${version}`);

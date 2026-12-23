@@ -22,7 +22,7 @@ Tanggung jawab pengguna & afiliasi:
 - Gunakan ekstensi ini dengan mematuhi Terms of Service dan Community Guidelines TikTok. Penggunaan yang melanggar ketentuan TikTok sepenuhnya menjadi risiko pengguna.
 
 
-v1.1.0: TikTok Web posts made with this extension get the caption signature "✦ UploadMacengMethod @maceng.3gp" (page-hook.js). It is always on and is not exposed as a popup setting.
+v1.1.0: TikTok Web posts made with this extension get the caption signature " UploadMacengMethod @maceng.3gp" (page-hook.js). It is always on and is not exposed as a popup setting.
 
 
 v1.2.0: patcher.js replaced with core v5.0 (+ small MacengMp4Patcher adapter so popup.js keeps working).

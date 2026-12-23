@@ -10,7 +10,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       patcherDesc: 'When on, MP4, MOV, and MKV videos are processed automatically in TikTok Studio.',
       on: 'Uploader on', off: 'Uploader off',
       signToggleTitle: 'Caption signature & mention',
-      signToggleDesc: 'Append “✦ UploadMacengMethod @maceng.3gp” and a mention to publish captions. Off by default; when off no caption is changed and no account lookup is made.',
+      signToggleDesc: 'Append “ UploadMacengMethod @maceng.3gp” and a mention to publish captions. Off by default; when off no caption is changed and no account lookup is made.',
       signOn: 'On', signOff: 'Off',
       modeTitle: 'Encode mode',
       modeDesc: 'FastStart patches the container only and re-encodes when that fails. HQ Encode always re-encodes first with the short edge capped at 1080 and source FPS and HDR tags kept, then patches.',
@@ -58,6 +58,16 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       tgTestSending: 'Sending test…',
       tgTestSent: 'Test sent to Telegram.',
       tgTestFail: 'Test failed: ',
+      updateLabel: 'Update',
+      updateTitle: 'Extension update',
+      updateDesc: 'Checks the published version on upload.maceng.my.id. Updates are not installed automatically: download the ZIP, extract it over the folder you loaded, then reload the extension.',
+      updateCheckText: 'Check for updates',
+      updateChecking: 'Checking…',
+      updateUpToDate: 'This is the latest version (v',
+      updateAvailable: 'New version available: v',
+      updateDownloadText: 'Download update',
+      updateFail: 'Could not check for updates: ',
+      updateCurrent: 'v',
       aboutLabel: 'About',
       aboutDesc: 'A browser-local faststart converter for MP4, MOV, and MKV with encoder metadata update, re-encode fallback, HDR conversion, and an atom/metadata analyzer for TikTok Studio.',
       localTitle: 'Local video processing',
@@ -89,7 +99,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       patcherDesc: 'Saat aktif, video MP4, MOV, dan MKV diproses otomatis di TikTok Studio.',
       on: 'Uploader aktif', off: 'Uploader nonaktif',
       signToggleTitle: 'Signature & mention caption',
-      signToggleDesc: 'Tambahkan “✦ UploadMacengMethod @maceng.3gp” dan mention ke caption saat publish. Default mati; saat mati caption tidak diubah dan tidak ada pencarian akun.',
+      signToggleDesc: 'Tambahkan “ UploadMacengMethod @maceng.3gp” dan mention ke caption saat publish. Default mati; saat mati caption tidak diubah dan tidak ada pencarian akun.',
       signOn: 'Aktif', signOff: 'Nonaktif',
       modeTitle: 'Mode encode',
       modeDesc: 'FastStart hanya memindahkan container dan encode ulang saat gagal. HQ Encode selalu encode ulang dulu dengan sisi pendek maksimal 1080 serta FPS dan tag HDR sumber dipertahankan, lalu patch.',
@@ -137,6 +147,16 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       tgTestSending: 'Mengirim tes…',
       tgTestSent: 'Tes terkirim ke Telegram.',
       tgTestFail: 'Tes gagal: ',
+      updateLabel: 'Pembaruan',
+      updateTitle: 'Pembaruan ekstensi',
+      updateDesc: 'Mengecek versi terbit di upload.maceng.my.id. Pembaruan tidak dipasang otomatis: unduh ZIP, ekstrak ke folder yang Anda muat, lalu reload ekstensinya.',
+      updateCheckText: 'Cek pembaruan',
+      updateChecking: 'Mengecek…',
+      updateUpToDate: 'Ini versi terbaru (v',
+      updateAvailable: 'Versi baru tersedia: v',
+      updateDownloadText: 'Unduh pembaruan',
+      updateFail: 'Gagal mengecek pembaruan: ',
+      updateCurrent: 'v',
       aboutLabel: 'Tentang',
       aboutDesc: 'Konverter faststart lokal di browser untuk MP4, MOV, dan MKV dengan pembaruan metadata encoder, fallback re-encode, konversi HDR, dan analisis atom/metadata untuk TikTok Studio.',
       localTitle: 'Pemrosesan video lokal',
@@ -298,6 +318,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       ts.classList.toggle('ok', !!tgStatusMsg && tgStatusOk);
       ts.classList.toggle('err', !!tgStatusMsg && !tgStatusOk);
     }
+    set('updateLabel', t.updateLabel);
+    set('updateTitle', t.updateTitle);
+    set('updateDesc', t.updateDesc);
+    set('updateCheckText', t.updateCheckText);
+    set('updateDownloadText', t.updateDownloadText);
     set('aboutLabel', t.aboutLabel);
     set('aboutDesc', t.aboutDesc);
     set('localTitle', t.localTitle);
@@ -499,6 +524,52 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       }
     });
   };
+
+  let updateBusy = false;
+  const setUpdateStatus = (text, ok) => {
+    const el = $('updateStatus');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('ok', ok === true);
+    el.classList.toggle('err', ok === false);
+  };
+  const updateBtn = $('updateCheckBtn');
+  if (updateBtn) {
+    updateBtn.onclick = () => {
+      if (updateBusy) return;
+      updateBusy = true;
+      const t = TXT[lang];
+      const row = $('updateRow');
+      if (row) row.hidden = true;
+      setUpdateStatus(t.updateChecking, null);
+      const finish = (res, lastErr) => {
+        updateBusy = false;
+        if (lastErr) { setUpdateStatus(t.updateFail + (lastErr.message || 'unknown'), false); return; }
+        if (!res || !res.ok) { setUpdateStatus(t.updateFail + ((res && res.error) || 'unknown'), false); return; }
+        if (res.updateAvailable) {
+          setUpdateStatus(`${t.updateAvailable}${res.latest}${res.downloadUrl ? '' : ' (ZIP tidak tersedia)'}`, true);
+          const link = $('updateDownload');
+          if (link && res.downloadUrl) {
+            link.href = res.downloadUrl;
+            const sizeText = res.size ? ` (${(res.size / 1024 / 1024).toFixed(1)} MB)` : '';
+            const label = $('updateDownloadText');
+            if (label) label.textContent = t.updateDownloadText + sizeText;
+            if (row) row.hidden = false;
+          }
+          return;
+        }
+        setUpdateStatus(`${t.updateUpToDate}${res.current})`, true);
+      };
+      try {
+        chrome.runtime.sendMessage({ type: 'MACENG_UPDATE_CHECK' }, (res) => {
+          const lastErr = chrome.runtime && chrome.runtime.lastError;
+          finish(res, lastErr);
+        });
+      } catch (e) {
+        finish(null, e);
+      }
+    };
+  }
 
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {

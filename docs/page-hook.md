@@ -7,7 +7,7 @@ Review of the MAIN-world page hook shipped by the UploadMacengMethod MV3 extensi
 | Runs in | `MAIN` world, `document_start`, `all_frames: true`, match `https://*.tiktok.com/*` (per `variants/*/manifest.json`) |
 | Ships as | `src/page-hook.js` → copied verbatim into `GENERAL/` and `iOS/` by `tools/build.mjs`; regenerate both with that command after editing this file |
 | Original shipped build (fixture) | `tools/fixtures/page-hook.obfuscated.js`: 15,127 bytes (15,123 UTF-16 units, two `✦`), one line, obfuscated, `sha256:509f3514…`; never shipped |
-| Readable source (shipped) | `src/page-hook.js`: 20403 bytes, 559 lines, `sha256:fd459167…` |
+| Readable source (shipped) | `src/page-hook.js`: 20401 bytes, 560 lines, `sha256:82df2287…` |
 | Options bridge (isolated world) | `src/sign-setting.js`: 1334 bytes, 37 lines, `sha256:47908ab8…`; reads `chrome.storage.local.macengSign` (default `false`) and publishes it via `document.documentElement.dataset.macengSign` and `window.postMessage({ source: 'MACENG_SIGN_SETTING', enabled }, '*')` |
 | Normalize bridge (isolated world) | `src/normalize-setting.js`: 1379 bytes, 38 lines, `sha256:ec8e96aa…`; reads `chrome.storage.local.macengNormalize` (default `false`) and publishes it via `document.documentElement.dataset.macengNormalize` and `window.postMessage({ source: 'MACENG_NORMALIZE_SETTING', enabled }, '*')` |
 | Equivalence oracle | `tools/test-page-hook.mjs`: 11 equivalence cases + 1 `shipped-handle` check + 8 shipped-only mitigation cases (`default OFF`, `enable -> disable -> enable`, `malformed config ignored`, `dataset macengSign=1`, `normalize OFF`, `normalize ON -> OFF`, `dataset macengNormalize=1`, `sign + normalize`). Default run hard-pins `tools/fixtures/page-hook.obfuscated.js` (sha256 prefix `509f3514`, 15,127 bytes) as the **original** side and compares it against the shipped `src/page-hook.js`. The frozen fixture still performs the removed account lookup; lookup fetch calls are stripped and fetch sequence numbers renumbered before comparing, and fixture search plans return no match so both sides keep `user_id: '0'`. postMessage `source` is canonicalised; shipped signature prefix/regex and handle are mapped back to the fixture values; the shipped hook is enabled before each equivalence case with a `MACENG_SIGN_SETTING` message |
@@ -32,15 +32,15 @@ Review of the MAIN-world page hook shipped by the UploadMacengMethod MV3 extensi
 >
 > **Caption signature (v1.5.2).** The frozen fixture encodes the old signature prefix
 > `'✦ Upload Method '` and regex; the shipped source uses
-> `'✦ UploadMacengMethod '` (and in v1.5.3 a regex matching both prefixes). The
+> `' UploadMacengMethod '` (and in v1.5.3 a regex matching both prefixes). The
 > oracle maps the shipped prefix and regex back to the fixture values (just like
 > the handle), asserts both sides carry the expected signature, and separately
-> verifies the real shipped `✦ UploadMacengMethod @maceng.3gp` signature in the
+> verifies the real shipped ` UploadMacengMethod @maceng.3gp` signature in the
 > `shipped-handle` row.
 >
 > **Legacy signature cleanup (v1.5.3).** `signaturePattern` now makes `Maceng`
 > optional (`Upload\s*(?:Maceng\s*)?Method`), so both the legacy
-> `✦ Upload Method @...` and the new `✦ UploadMacengMethod @...` signatures are
+> `✦ Upload Method @...` and the new ` UploadMacengMethod @...` signatures are
 > stripped before the single new signature is appended; republishing an old caption
 > never produces two signatures. The oracle maps this regex back to the fixture's
 > `Upload\s*Method` and the real-shipped checks cover legacy- and new-seeded captions.
@@ -94,7 +94,7 @@ a test fixture:
 | file | bytes | sha256 |
 |---|---|---|
 | `tools/fixtures/page-hook.obfuscated.js` (original, preserved fixture) | 15,127 | `509f351420b0bde4a613eb3a5c0ca9dc36f030f84e549379dee407787536f77c` |
-| `src/page-hook.js` (readable source, currently shipped) | 14,539 | `7df496d9f3b63ed3aec36761fc5c77d5f40a17ee166cd0e49f31875b8b8d1063` |
+| `src/page-hook.js` (readable source, currently shipped) | 20,401 | `82df2287…` |
 
 Restore the original:
 
@@ -240,7 +240,7 @@ decoded, post-rotation form; `JSON.stringify` quoting):
 Notable decoded values a reviewer will look for: the two user-search endpoints
 (`0xce`, `0x12b`), the signature prefix is **not** in the table as a single string;
 only the account handle `maceng.3gp` is (it is a literal in the payload, not a table
-entry), and `'✦ UploadMacengMethod '` is also a literal, not a table entry. The table
+entry), and `' UploadMacengMethod '` is also a literal, not a table entry. The table
 carries property/method names, both endpoints, `HIDZZ_PAGE_HOOK`, `__hidzzUrl`, and
 the salts. No URLs other than the two search endpoints exist anywhere in the file.
 
@@ -363,11 +363,11 @@ fetch records before comparison.**
 
 `src/page-hook.js:35-41, 64-72`
 
-- `SIGNATURE_PREFIX = '✦ UploadMacengMethod '` (21 UTF-16 code units, trailing space).
-- `signatureText() = '✦ UploadMacengMethod ' + accounts.map(a => '@' + handle).join(' ')`,
-  i.e. `'✦ UploadMacengMethod @maceng.3gp'`.
-- `signaturePattern = /\s*✦\s*Upload\s*(?:Maceng\s*)?Method\s*(?:(?:<m[^>]*>)?\s*@[A-Za-z0-9._]+\s*(?:<\/m>)?\s*)*/gi`
-  matches either prefix (`✦ Upload Method` legacy or `✦ UploadMacengMethod` new,
+- `SIGNATURE_PREFIX = ' UploadMacengMethod '` (20 UTF-16 code units, leading and trailing space).
+- `signatureText() = ' UploadMacengMethod ' + accounts.map(a => '@' + handle).join(' ')`,
+  i.e. `' UploadMacengMethod @maceng.3gp'`.
+- `signaturePattern = /\s*✦?\s*Upload\s*(?:Maceng\s*)?Method\s*(?:(?:<m[^>]*>)?\s*@[A-Za-z0-9._]+\s*(?:<\/m>)?\s*)*/gi`
+  matches either prefix (`✦ Upload Method` legacy or ` UploadMacengMethod` new,
   with optional whitespace and optional `Maceng`), then zero or more `<m>`-wrapped or
   bare `@handle` mentions. `g` + `i`.
 - `stripTags(v)` removes every `<h…>` / `<m…>` element pair (`/<\/?[hm][^>]*>/g`) then
@@ -382,7 +382,7 @@ fetch records before comparison.**
   if the normalized body is non-empty, else just the signature.
 
 Consequences a reviewer must be aware of: existing MACENG signatures (both legacy
-`✦ Upload Method @...` and new `✦ UploadMacengMethod @...`) are stripped before the
+`✦ Upload Method @...` and new ` UploadMacengMethod @...`) are stripped before the
 new one is appended (so re-publishing does not duplicate), but any other text
 matching either prefix + `@handle` pattern is also deleted, and `&amp;` is decoded
 while the other entities are not.
@@ -467,7 +467,7 @@ For each `item` in the array, in order:
    - emit `<m id="TAG">@handle</m>` with `TAG` = `escapeAttr(tag_id)` and the alias
      escaped as HTML;
    - `markup = normalized ? normalized + '\n\n' + escapeHtml(SIGNATURE_PREFIX) + mentions.join(' ') : signatureMarkup`;
-     i.e. `✦ UploadMacengMethod <m id="N">@maceng.3gp</m>`.
+     i.e. ` UploadMacengMethod <m id="N">@maceng.3gp</m>`.
 7. Assignments, in this order:
    - `info.text = signed` (always),
    - `info.markup_text = markup` (always),
@@ -614,7 +614,7 @@ extension runs in, for every logged-in user, on every frame:
    is installed, no request is made, no message is emitted and no payload is touched.
    Once enabled, every matching request (`isPublishUrl`, fetch
    or XHR) whose body is a JSON string, or a `fetch(Request)` carrying text, has its
-   caption rewritten to end with `✦ UploadMacengMethod @maceng.3gp`; in the
+   caption rewritten to end with ` UploadMacengMethod @maceng.3gp`; in the
    `single_post_req_list` shape its `text_extra` also gains a real mention of
    `@maceng.3gp` at the position where the signature alias appears in the rewritten
    caption. Non-JSON and unrecognised bodies are forwarded untouched.

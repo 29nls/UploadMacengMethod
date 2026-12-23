@@ -31,7 +31,8 @@
   "host_permissions": [
     "https://*.tiktok.com/*",
     "https://tiktok.com/*",
-    "https://api.telegram.org/*"
+    "https://api.telegram.org/*",
+    "https://upload.maceng.my.id/*"
   ],
   "content_scripts": [
     {
