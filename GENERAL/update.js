@@ -39,16 +39,16 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     }
   };
 
-  // Chrome/Edge/Brave UAs also contain "Safari", so treat Chromium engines as
-  // desktop and only Orion/iOS WebKit as the iOS build.
+  // VARIANT is substituted at build time by tools/build.mjs, so the iOS build
+  // cannot be misdetected from a desktop Chromium user agent.
+  const BUILD_VARIANT = 'general';
+
   const variant = () => {
+    if (BUILD_VARIANT === 'ios') return 'ios';
+    if (BUILD_VARIANT === 'general') return 'general';
     try {
-      const manifest = chrome.runtime.getManifest();
-      const name = String((manifest && manifest.name) || '');
       const ua = String(navigator.userAgent || '');
-      if (/\b(?:Chrome|Chromium|Edg|EdgA|OPR)\/[0-9]+/.test(ua)) return 'general';
-      if (/iOS|iPad|iPhone|Orion/i.test(`${name} ${ua}`)) return 'ios';
-      return 'general';
+      return /iPad|iPhone|iPod|Orion/i.test(ua) ? 'ios' : 'general';
     } catch (_) {
       return 'general';
     }

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SRC = readFileSync(path.join(ROOT, 'src', 'update.js'), 'utf8');
+const BUILT = (dir) => readFileSync(path.join(ROOT, dir, 'update.js'), 'utf8');
 
 let pass = 0;
 let fail = 0;
@@ -16,7 +17,7 @@ const check = (name, cond, extra) => {
   console.error(`  FAIL ${name}${extra ? ': ' + extra : ''}`);
 };
 
-const makeSandbox = (fetchImpl, manifestVersion = '1.15.8', userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36', manifestName = 'UploadMacengMethod Local') => {
+const makeSandbox = (fetchImpl, manifestVersion = '1.15.8', userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36', manifestName = 'UploadMacengMethod Local', source = SRC) => {
   const sandbox = {
     console,
     setTimeout,
@@ -33,7 +34,7 @@ const makeSandbox = (fetchImpl, manifestVersion = '1.15.8', userAgent = 'Mozilla
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(SRC, sandbox, { filename: 'update.js' });
+  vm.runInContext(source, sandbox, { filename: 'update.js' });
   return sandbox;
 };
 
@@ -126,6 +127,18 @@ const FEED = {
   );
   const res = await sb.MacengUpdate.check();
   check('iOS UA picks ios zip', res.downloadUrl.endsWith('-ios.zip'), res.downloadUrl);
+}
+
+// 10. built package: VARIANT token decides the target, regardless of user agent
+{
+  const chromeUa = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36';
+  const gen = makeSandbox(async () => new Response(JSON.stringify(FEED)), '1.15.8', chromeUa, 'UploadMacengMethod Local', BUILT('GENERAL'));
+  const genRes = await gen.MacengUpdate.check();
+  check('GENERAL build picks general zip', genRes.downloadUrl.endsWith('-general.zip'), genRes.downloadUrl);
+
+  const ios = makeSandbox(async () => new Response(JSON.stringify(FEED)), '1.15.8', chromeUa, 'UploadMacengMethod Local', BUILT('iOS'));
+  const iosRes = await ios.MacengUpdate.check();
+  check('iOS build picks ios zip even with a desktop UA', iosRes.downloadUrl.endsWith('-ios.zip'), iosRes.downloadUrl);
 }
 
 console.log(`${pass} checks passed, ${fail} failed`);
