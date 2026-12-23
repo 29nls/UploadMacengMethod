@@ -87,6 +87,25 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     args.push('-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', '-y', OUTPUT_TOKEN);
     return args;
   }
+  // Non-MP4 sources (AVI/FLV/WMV/MPEG/TS): the MP4 reader cannot parse them, so
+  // they are decoded and re-encoded to H.264/AAC MP4 without the `scale`
+  // filter -- that filter hangs inside the multithread wasm core.
+  function buildTranscodeArgs(meta, mode) {
+    const m = meta && typeof meta === 'object' ? meta : null;
+    const hq = mode === 'hq';
+    const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
+    args.push('-vf', 'format=yuv420p');
+    const fps = fpsArg(m);
+    if (fps) args.push('-r', fps);
+    const kbps = targetBitrateKbps(m, hq ? 'hq' : 'auto');
+    args.push('-c:v', 'libx264', '-preset', 'faster', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p');
+    if (kbps > 0) args.push('-b:v', kbps + 'k');
+    else args.push('-crf', String(DEFAULT_CRF));
+    args.push('-c:a', 'aac', '-b:a', '128k', '-ac', '2');
+    args.push('-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', '-f', 'mp4', '-y', OUTPUT_TOKEN);
+    return args;
+  }
+
   // Software SDR->HDR fallback through libx265 10-bit (multithread FFmpeg core).
   // bframes=0 keeps samples in display order for the HDR metadata remux pass;
   // frame-threads=2 / pools=2 avoids the x265 thread-pool hang. zscale does the
@@ -261,9 +280,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         reject(new Error(UNAVAILABLE_MSG + ' ' + String((err && err.message) || err)));
         return;
       }
-      const args = o.hdr && o.hdr !== 'off'
-        ? buildHdrArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto', String(o.hdr))
-        : buildArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto');
+      const args = o.transcode
+        ? buildTranscodeArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto')
+        : (o.hdr && o.hdr !== 'off'
+          ? buildHdrArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto', String(o.hdr))
+          : buildArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto'));
       const id = 'r' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
       const ms = (typeof o.timeout === 'number' && o.timeout > 0) ? o.timeout
         : (o.hdr && o.hdr !== 'off' ? HDR_TIMEOUT_MS : TIMEOUT_MS);
@@ -298,7 +319,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       waitHostReady().then(() => {
         if (!waiters.has(id)) return;
         try {
-          sendToHost({ maceng: MSG, type: 'run', id, input: payload, args }, [payload]);
+          sendToHost({ maceng: MSG, type: 'run', id, input: payload, args, sourceExt: o.sourceExt || '' }, [payload]);
         } catch (err) {
           finishWaiter(w, false, new Error('Encoder lokal gagal dimulai. Local encoder failed to start. ' + String((err && err.message) || err)));
         }
@@ -377,8 +398,17 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     });
   }
 
+  // Decode + re-encode a non-MP4 source (AVI/FLV/WMV/MPEG/TS) to H.264/AAC MP4.
+  // The `scale` filter is avoided (it stalls in the multithread wasm core), so
+  // the source resolution is kept when it fits the encoder profile.
+  function transcode(bytes, opts) {
+    const o = opts || {};
+    return runFfmpeg(bytes, Object.assign({}, o, { transcode: true, hdr: 'off' }));
+  }
+
   globalThis.MacengReencode = {
-    MAX_BYTES, TIMEOUT_MS, HDR_TIMEOUT_MS, available, tooLarge, tooBigDims, looksLikeMp4, run, buildArgs, buildHdrArgs,
+    MAX_BYTES, TIMEOUT_MS, HDR_TIMEOUT_MS, available, tooLarge, tooBigDims, looksLikeMp4, run, transcode,
+    buildArgs, buildHdrArgs, buildTranscodeArgs,
     shouldUseHardware, hdrHardwareReady,
   };
 })();

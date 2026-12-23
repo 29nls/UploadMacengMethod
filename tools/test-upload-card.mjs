@@ -414,7 +414,7 @@ function fileList(files) {
 // ---------------------------------------------------------------------------
 // sandbox
 // ---------------------------------------------------------------------------
-function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, serverUrl, server } = {}) {
+function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, serverUrl, server, container } = {}) {
   doc = new Doc();
   win = new ElementNode('#window');
   const changedListeners = [];
@@ -483,6 +483,9 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, 
     sandbox.MacengMeta = {
       parse: () => ({ ...fields }),
       analyze,
+      // Default: treat input as ISO-BMFF; pass container:'AVI' to exercise the
+      // non-MP4 transcode branch.
+      containerOf: () => container || '',
       fmt: { size: (n) => n + ' B', res: () => '1080×1920', fps: () => '30', bitrate: () => '5.0 Mbps' },
     };
   }
@@ -1381,6 +1384,87 @@ async function run() {
       ({ patchCalls, runCalls, seen, state, held }) =>
         patchCalls === 1 && runCalls === 1 && seen.length === 0
         && held.length === 0 && state === 'failed');
+  }
+
+  // ---- 6b. non-MP4 containers (AVI/FLV/WMV/MPEG) -----------------------
+  {
+    let transcodeCalls = 0;
+    let transcodeOpts = null;
+    let patcherCalls = 0;
+    const R = {
+      available: () => true,
+      tooLarge: () => false,
+      tooBigDims: () => false,
+      transcode: async (bytes, opts) => {
+        transcodeCalls++;
+        transcodeOpts = opts;
+        if (opts && typeof opts.onProgress === 'function') opts.onProgress(0.5);
+        const out = new Uint8Array(bytes.length).fill(0x11);
+        out[0] = 9;
+        return out;
+      },
+    };
+    load({
+      container: 'AVI',
+      reencode: R,
+      patcher: (bytes) => {
+        patcherCalls++;
+        const out = new Uint8Array(bytes.length);
+        out.set(bytes);
+        out[0] = 5;
+        return { bytes: out };
+      },
+    });
+    const fx = uploadPage({ text: 'Select video' });
+    await decorateWait();
+    const seen = [];
+    const capture = (e) => {
+      if (e.type !== 'input' && e.type !== 'change') return;
+      seen.push({ type: e.type, names: e.filesOf, firstByte: e.bytesOf ? e.bytesOf[0] : undefined });
+    };
+    doc.body.addEventListener('input', capture, true);
+    doc.body.addEventListener('change', capture, true);
+    fx.input.pickHandler = () => {
+      fx.input.files = [new FakeFile([new Uint8Array(32).fill(0x00)], 'clip.avi', { type: 'video/x-msvideo' })];
+      dispatch(fx.input, new FakeEvent('input', { bubbles: true }));
+      dispatch(fx.input, new FakeEvent('change', { bubbles: true }));
+    };
+    overlay().click();
+    await settle(80);
+    const card = doc.querySelector('.maceng-card');
+    const delivered = seen.filter((s) => s.type === 'input');
+    const names = (filesOf(fx.input) || []).join(',');
+    record('6b-avi-transcode',
+      'non-MP4 container -> transcode -> patch -> delivered as .mp4 with MP4 bytes',
+      transcodeCalls === 1 && patcherCalls === 1 && card && card.dataset.state === 'done'
+      && delivered.length === 1 && delivered[0].firstByte === 5 && names.endsWith('.mp4')
+      && transcodeOpts && transcodeOpts.sourceExt === '.avi',
+      'transcodeCalls=' + transcodeCalls + ' patcherCalls=' + patcherCalls
+      + ' state=' + (card && card.dataset.state) + ' names=' + names
+      + ' delivered=' + JSON.stringify(delivered));
+  }
+  {
+    // encoder missing -> fail closed, nothing delivered
+    load({ container: 'FLV', reencode: null });
+    const fx = uploadPage({ text: 'Select video' });
+    await decorateWait();
+    const seen = [];
+    const capture = (e) => { if (e.type === 'input' || e.type === 'change') seen.push(e.type); };
+    doc.body.addEventListener('input', capture, true);
+    doc.body.addEventListener('change', capture, true);
+    fx.input.pickHandler = () => {
+      fx.input.files = [new FakeFile([new Uint8Array(32)], 'clip.flv', { type: 'video/x-flv' })];
+      dispatch(fx.input, new FakeEvent('input', { bubbles: true }));
+      dispatch(fx.input, new FakeEvent('change', { bubbles: true }));
+    };
+    overlay().click();
+    await settle(60);
+    const card = doc.querySelector('.maceng-card');
+    record('6b-avi-no-encoder-fails-closed',
+      'non-MP4 with no encoder -> nothing delivered, state failed',
+      card && card.dataset.state === 'failed' && seen.filter((s) => s === 'input').length === 0
+      && (filesOf(fx.input) || []).length === 0,
+      'state=' + (card && card.dataset.state) + ' seen=' + JSON.stringify(seen));
   }
 
   // ---- 7. atom/metadata analysis panel --------------------------------

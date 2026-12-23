@@ -235,9 +235,25 @@ async function reencodeFile(input, meta, mode, opts) {
 }
 
 function isMatroska(input, name) {
+  return sniffContainer(input, name) === 'MKV';
+}
+
+// Containers the MP4 reader cannot parse. Returns {label, ext} or null for
+// ISO-BMFF input (mp4/mov/3gp), which the normal path handles.
+function sniffContainer(input, name) {
   const u = input instanceof Uint8Array ? input : new Uint8Array(input);
-  if (u.length >= 4 && u[0] === 0x1a && u[1] === 0x45 && u[2] === 0xdf && u[3] === 0xa3) return true;
-  return /\.(mkv|webm)$/i.test(String(name || ''));
+  if (u.length >= 4 && u[0] === 0x1a && u[1] === 0x45 && u[2] === 0xdf && u[3] === 0xa3) return 'MKV';
+  const t4 = (o) => String.fromCharCode(u[o], u[o + 1], u[o + 2], u[o + 3]);
+  if (u.length >= 12) {
+    if (t4(0) === 'RIFF' && t4(8) === 'AVI ') return 'AVI';
+    if (u[0] === 0x46 && u[1] === 0x4c && u[2] === 0x56 && (u[4] & 0x01) === 0x01) return 'FLV';
+    if (u[0] === 0x30 && u[1] === 0x26 && u[2] === 0xb2 && u[3] === 0x75 && u[4] === 0x8e && u[5] === 0x66 && u[6] === 0xcf && u[7] === 0x11) return 'WMV';
+    if (u[0] === 0x47 && u.length > 188 && u[188] === 0x47) return 'MPEG-TS';
+    if (u[0] === 0x00 && u[1] === 0x00 && u[2] === 0x01 && u[3] === 0xba) return 'MPEG';
+  }
+  const m = /\.(mkv|webm|avi|flv|wmv|asf|mpeg|mpg|ts)$/i.exec(String(name || ''));
+  if (m) return m[1].toUpperCase();
+  return '';
 }
 
 function mkvInfoFromStderr(text) {
@@ -251,11 +267,11 @@ function mkvInfoFromStderr(text) {
   return out;
 }
 
-function probeMatroska(input) {
+function probeContainer(input, container) {
   if (!ffmpegAvailable()) throw new Error('FFmpeg native tidak tersedia di server.');
-  const dir = mkdtempSync(path.join(tmpdir(), 'maceng-mkv-probe-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'maceng-probe-'));
   try {
-    const inPath = path.join(dir, 'input.mkv');
+    const inPath = path.join(dir, 'input.' + (container === 'MPEG-TS' ? 'ts' : container.toLowerCase()));
     const probePath = path.join(dir, 'probe.mp4');
     writeFileSync(inPath, input);
     const ff = ffmpegPath();
@@ -276,18 +292,22 @@ function probeMatroska(input) {
     if (info.bitrate > 0) meta.bitrate = info.bitrate;
     if (!(meta.fps > 0) && info.fps > 0) meta.fps = info.fps;
     meta.hasAudio = !!info.hasAudio;
-    meta.container = 'MKV';
+    meta.container = container;
     return meta;
   } finally {
     try { rmSync(dir, { recursive: true, force: true }); } catch (_) {}
   }
 }
 
-function remuxMatroska(input) {
+// Copy-only remux is only safe for Matroska/WebM, whose video is usually
+// H.264/HEVC. AVI/FLV/WMV/MPEG carry legacy codecs (mpeg4, flv1, wmv3) that
+// TikTok will not accept, so those go through the re-encode path instead.
+function remuxContainer(input, container) {
+  if (container !== 'MKV') throw new Error('Container ' + container + ' membutuhkan encode ulang. Needs re-encode.');
   if (!ffmpegAvailable()) throw new Error('FFmpeg native tidak tersedia di server.');
-  const dir = mkdtempSync(path.join(tmpdir(), 'maceng-mkv-remux-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'maceng-remux-'));
   try {
-    const inPath = path.join(dir, 'input.mkv');
+    const inPath = path.join(dir, 'input.' + (container === 'MPEG-TS' ? 'ts' : container.toLowerCase()));
     const outPath = path.join(dir, 'output.mp4');
     writeFileSync(inPath, input);
     run(ffmpegPath(), [
@@ -303,42 +323,43 @@ function remuxMatroska(input) {
   }
 }
 
-async function processMatroska(input, meta, opts) {
+async function processContainer(input, meta, container, opts) {
   const mode = opts.mode === 'hq' ? 'hq' : 'auto';
   const hdrMode = normalizeHdr(opts.hdr);
-  const ext = '.mkv';
+  const ext = container === 'MPEG-TS' ? '.ts' : '.' + container.toLowerCase();
+  const label = container === 'MPEG-TS' ? 'mpegts' : container.toLowerCase();
   if (hdrMode !== 'off') {
     if (meta.hdrMode && meta.hdrMode !== 'sdr') {
       throw new Error('Sumber sudah HDR (' + meta.hdrMode + '); konversi HDR hanya untuk sumber SDR. Source video is already HDR; choose HDR Off to keep the original.');
     }
     const bytes = await hdrEncode(input, { ...meta }, hdrMode, { ...opts, ext });
-    return { bytes, meta: analyze(bytes), engine: 'ffmpeg-mkv-hdr-' + hdrMode, mode, hdr: hdrMode };
+    return { bytes, meta: analyze(bytes), engine: 'ffmpeg-' + label + '-hdr-' + hdrMode, mode, hdr: hdrMode };
   }
   if (mode === 'hq') {
     try {
       const encoded = await reencodeFile(input, meta, 'hq', { ...opts, ext });
       const res = patch(encoded);
       const out = Buffer.from(res.bytes);
-      return { bytes: out, meta: analyze(out), engine: 'ffmpeg-mkv-hq', mode, hdr: 'off' };
+      return { bytes: out, meta: analyze(out), engine: 'ffmpeg-' + label + '-hq', mode, hdr: 'off' };
     } catch (hqErr) {
       try {
-        const remuxed = remuxMatroska(input);
+        const remuxed = remuxContainer(input, container);
         const res = patch(remuxed);
         const out = Buffer.from(res.bytes);
-        return { bytes: out, meta: analyze(out), engine: 'ffmpeg-mkv-faststart', mode, hdr: 'off', warning: String(hqErr.message || hqErr) };
+        return { bytes: out, meta: analyze(out), engine: 'ffmpeg-' + label + '-faststart', mode, hdr: 'off', warning: String(hqErr.message || hqErr) };
       } catch (_) { throw hqErr; }
     }
   }
   try {
-    const remuxed = remuxMatroska(input);
+    const remuxed = remuxContainer(input, container);
     const res = patch(remuxed);
     const out = Buffer.from(res.bytes);
-    return { bytes: out, meta: analyze(out), engine: 'ffmpeg-mkv', mode, hdr: 'off' };
+    return { bytes: out, meta: analyze(out), engine: 'ffmpeg-' + label, mode, hdr: 'off' };
   } catch (remuxErr) {
     const encoded = await reencodeFile(input, meta, 'auto', { ...opts, ext });
     const res = patch(encoded);
     const out = Buffer.from(res.bytes);
-    return { bytes: out, meta: analyze(out), engine: 'ffmpeg-mkv-auto', mode, hdr: 'off', warning: String(remuxErr.message || remuxErr) };
+    return { bytes: out, meta: analyze(out), engine: 'ffmpeg-' + label + '-auto', mode, hdr: 'off', warning: String(remuxErr.message || remuxErr) };
   }
 }
 
@@ -349,9 +370,10 @@ async function processVideo(inputBuf, opts = {}) {
   const mode = opts.mode === 'hq' ? 'hq' : 'auto';
   const hdrMode = normalizeHdr(opts.hdr);
   const input = Buffer.isBuffer(inputBuf) ? inputBuf : Buffer.from(inputBuf);
-  if (isMatroska(input, opts.name)) {
-    const meta = probeMatroska(input);
-    return processMatroska(input, meta, { ...opts, mode, hdr: hdrMode });
+  const container = sniffContainer(input, opts.name);
+  if (container) {
+    const meta = probeContainer(input, container);
+    return processContainer(input, meta, container, { ...opts, mode, hdr: hdrMode });
   }
   const meta = analyze(input);
   const ext = meta.container === 'MOV' ? '.mov' : '.mp4';
@@ -394,5 +416,5 @@ async function processVideo(inputBuf, opts = {}) {
 
 export {
   MAX_BYTES, loadCore, analyze, patch, processVideo,
-  ffmpegAvailable, ffmpegPath, normalizeHdr, isMatroska,
+  ffmpegAvailable, ffmpegPath, normalizeHdr, isMatroska, sniffContainer,
 };

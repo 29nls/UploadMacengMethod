@@ -325,6 +325,22 @@ async function run() {
     record('20-args-dv-no-color-tags', !dv.includes('-color_primaries'), 'args=' + JSON.stringify(dv.slice(dv.indexOf('-c:v'), dv.indexOf('-c:a'))));
   }
   {
+    const t = setup();
+    const has = (args, flag, val) => {
+      const i = args.indexOf(flag);
+      return i >= 0 && (val === undefined || args[i + 1] === val);
+    };
+    const tc = t.R.buildTranscodeArgs(null, 'auto');
+    // The scale filter stalls in the multithread wasm core; transcode must not use it.
+    record('20a-transcode-no-scale',
+      typeof t.R.buildTranscodeArgs === 'function' && !tc.some((a) => /(^|,)scale=/.test(a))
+      && has(tc, '-c:v', 'libx264') && has(tc, '-c:a', 'aac') && has(tc, '-f', 'mp4')
+      && has(tc, '-movflags', '+faststart'), 'args=' + JSON.stringify(tc));
+    const tcDims = t.R.buildTranscodeArgs({ fps: 25, bitrate: 3000000, w: 1280, h: 720 }, 'hq');
+    record('20b-transcode-uses-meta',
+      has(tcDims, '-r', '25') && has(tcDims, '-b:v', '6000k'), 'args=' + JSON.stringify(tcDims));
+  }
+  {
     let sent = null;
     const t = setup({
       host: (frame, msg) => {

@@ -500,6 +500,30 @@ results.push(caseResult('encode-hints', () => {
   eq(sdr.hdrMode, 'sdr', 'hdrMode sdr');
 }));
 
+results.push(caseResult('container-sniff', () => {
+  const sniff = meta.containerOf;
+  eq(typeof sniff, 'function', 'containerOf exported');
+  const u8 = (arr) => Uint8Array.from(arr);
+  // EBML / Matroska
+  eq(sniff(u8([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4, 5, 6, 7, 8])), 'MKV', 'EBML is MKV');
+  // RIFF....AVI
+  eq(sniff(u8([...Buffer.from('RIFF'), 0, 0, 0, 0, ...Buffer.from('AVI ')])), 'AVI', 'RIFF AVI');
+  // FLV
+  // "FLV" + version(1) + flags(0x01) + header size
+  eq(sniff(u8([...Buffer.from('FLV'), 0x01, 0x01, 0, 0, 0, 9, 0, 0, 0, 0])), 'FLV', 'FLV header');
+  eq(sniff(u8([...Buffer.from('FLV'), 0x01, 0x00, 0, 0, 0, 9, 0, 0, 0, 0])), '', 'FLV without flags is not video');
+  // ASF/WMV GUID
+  eq(sniff(u8([0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11, 0, 0, 0, 0])), 'WMV', 'ASF GUID');
+  // MPEG-TS: sync byte at 0 and 188
+  const ts = new Uint8Array(200); ts[0] = 0x47; ts[188] = 0x47;
+  eq(sniff(ts), 'MPEG-TS', 'MPEG-TS sync');
+  // MPEG-PS pack start
+  eq(sniff(u8([0, 0, 1, 0xba, 0, 0, 0, 0, 0, 0, 0, 0])), 'MPEG', 'MPEG-PS pack');
+  // ISO-BMFF is not a foreign container (the MP4 reader handles it)
+  eq(sniff(buildMovie()), '', 'ISO-BMFF returns empty');
+  eq(sniff(u8([])), '', 'empty returns empty');
+}));
+
 // ------------------------------------------------------------------- main
 
 const width = Math.max(...results.map(r => r.name.length), 8);

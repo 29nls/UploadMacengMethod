@@ -93,7 +93,11 @@ self.onmessage = async (e) => {
     const mod = await getCore();
     currentId = id;
     logs = [];
-    const inputName = 'input.mp4';
+    // The input name carries the source container so FFmpeg's probe picks the
+    // matching demuxer for formats with weak magic (MPEG-PS, MPEG-TS, FLV).
+    const safeExt = typeof data.sourceExt === 'string' && /^\.[a-z0-9]{2,5}$/i.test(data.sourceExt)
+      ? data.sourceExt.toLowerCase() : '.mp4';
+    const inputName = 'input' + safeExt;
     const outputName = 'output.mp4';
     const args = encodeArgs(data.args, inputName, outputName);
     for (const name of [inputName, outputName]) { try { mod.FS.unlink(name); } catch (_) {} }

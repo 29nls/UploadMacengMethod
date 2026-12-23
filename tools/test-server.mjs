@@ -40,8 +40,17 @@ if (mkvGen.status !== 0) {
   console.error('mkv fixture generation failed: ' + mkvGen.stderr);
   process.exit(1);
 }
+const aviSrc = path.join(dir, 'src.avi');
+const aviGen = spawnSync(ff, [
+  '-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-c:v', 'mpeg4', '-c:a', 'mp3', aviSrc,
+], { encoding: 'utf8' });
+if (aviGen.status !== 0) {
+  console.error('avi fixture generation failed: ' + aviGen.stderr);
+  process.exit(1);
+}
 const input = readFileSync(src);
 const mkvInput = readFileSync(mkvSrc);
+const aviInput = readFileSync(aviSrc);
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const port = server.address().port;
@@ -124,6 +133,21 @@ try {
   check('mkv-hdr-hlg', mkvHlg.res.status === 200 && mkvHlg.engine === 'ffmpeg-mkv-hdr-hlg'
       && mkvHlg.meta && mkvHlg.meta.hdr === 'HLG' && mkvHlg.meta.codec.startsWith('H.265 Main10'),
     `status=${mkvHlg.res.status} engine=${mkvHlg.engine} hdr=${mkvHlg.meta && mkvHlg.meta.hdr} codec=${mkvHlg.meta && mkvHlg.meta.codec}`);
+
+  check('avi-detect', Core.sniffContainer(aviInput, '') === 'AVI' && Core.sniffContainer(aviInput, 'test.avi') === 'AVI'
+      && Core.sniffContainer(input, '') === '', `sniff=${Core.sniffContainer(aviInput, '')}`);
+
+  const aviAuto = await processReq('auto', 'off', 'testtoken', aviInput, 'test.avi', 'video/x-msvideo');
+  const aviFtyp = aviAuto.buf.length > 8 && aviAuto.buf.toString('latin1', 4, 8) === 'ftyp';
+  // AVI carries legacy codecs (mpeg4 here), so it is re-encoded, not copied.
+  check('avi-auto', aviAuto.res.status === 200 && aviFtyp && aviAuto.engine === 'ffmpeg-avi-auto'
+      && aviAuto.meta && aviAuto.meta.w === 160 && aviAuto.meta.h === 90,
+    `status=${aviAuto.res.status} engine=${aviAuto.engine} dims=${aviAuto.meta && aviAuto.meta.w}x${aviAuto.meta && aviAuto.meta.h}`);
+
+  const aviHq = await processReq('hq', 'off', 'testtoken', aviInput, 'test.avi', 'video/x-msvideo');
+  check('avi-hq', aviHq.res.status === 200 && aviHq.engine === 'ffmpeg-avi-hq'
+      && aviHq.meta && aviHq.meta.w === 160 && aviHq.meta.h === 90,
+    `status=${aviHq.res.status} engine=${aviHq.engine}`);
 
   const hq = await processReq('hq', 'off', 'testtoken');
   check('hq-reencode', hq.res.status === 200 && hq.engine === 'ffmpeg-hq' && hq.meta && hq.meta.w === 160 && hq.meta.h === 90,

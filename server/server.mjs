@@ -174,7 +174,7 @@ const server = createServer((req, res) => {
         hdr10plus: ffmpegAvailable(),
         dolbyVision: ffmpegAvailable(),
       },
-      formats: ['mp4', 'mov', 'mkv'],
+      formats: ['mp4', 'mov', 'mkv', 'avi', 'flv', 'wmv', 'mpeg', 'ts'],
       limits: { maxUploadMB: MAX_MB },
       authRequired: !!TOKEN,
     });

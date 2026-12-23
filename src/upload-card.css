@@ -11,6 +11,9 @@
 .maceng-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .maceng-chips i{font:600 11px/1.2 system-ui,-apple-system,sans-serif;font-style:normal;padding:6px 10px;border-radius:999px;border:1px solid var(--m-control);color:var(--m-muted);transition:background .15s,color .15s}
 .maceng-chips i.on{background:var(--m-accent);border-color:var(--m-accent);color:var(--m-ink);font-weight:700}
+/* Formats beyond the core three only show once the picked file is one of them. */
+.maceng-chips i[data-k="avi"],.maceng-chips i[data-k="flv"],.maceng-chips i[data-k="wmv"],.maceng-chips i[data-k="mpeg"]{display:none}
+.maceng-chips i[data-k="avi"].on,.maceng-chips i[data-k="flv"].on,.maceng-chips i[data-k="wmv"].on,.maceng-chips i[data-k="mpeg"].on{display:inline-block}
 .maceng-btn{display:block;width:100%;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--m-accent)!important;color:var(--m-ink)!important;font:700 13px/1 system-ui,-apple-system,sans-serif;cursor:pointer;transition:opacity .15s}
 .maceng-btn:hover{opacity:.92}
 .maceng-btn:active{opacity:.82}

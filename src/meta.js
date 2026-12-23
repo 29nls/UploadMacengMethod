@@ -356,5 +356,28 @@
       return t.key + ': ' + (t.value || fmt.size(t.size || 0));
     }
   };
-  globalThis.MacengMeta = { parse, analyze, fmt };
+  // Container sniffing for files the MP4 reader cannot parse: Matroska/WebM
+  // (EBML), AVI/RIFX, FLV, ASF/WMV, MPEG-TS and raw MPEG-PS. Returns a short
+  // label or '' when the bytes are a plain ISO-BMFF file (handled elsewhere).
+  function containerOf(bytes) {
+    if (!bytes || bytes.length < 12) return '';
+    const b = bytes;
+    const t4 = (o) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+    // EBML header: 1A 45 DF A3
+    if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'MKV';
+    // RIFF .... AVI
+    if (t4(0) === 'RIFF' && t4(8) === 'AVI ') return 'AVI';
+    // FLV header: "FLV" then a version byte, flags in bit 0
+    if (b[0] === 0x46 && b[1] === 0x4c && b[2] === 0x56 && (b[4] & 0x01) === 0x01) return 'FLV';
+    // ASF/WMV GUID
+    if (b[0] === 0x30 && b[1] === 0x26 && b[2] === 0xb2 && b[3] === 0x75 && b[4] === 0x8e && b[5] === 0x66 && b[6] === 0xcf && b[7] === 0x11) return 'WMV';
+    // MPEG-TS sync byte every 188 bytes
+    if (b[0] === 0x47 && b.length > 188 && b[188] === 0x47) return 'MPEG-TS';
+    // MPEG program stream
+    if (b[0] === 0x00 && b[1] === 0x00 && b[2] === 0x01 && b[3] === 0xba) return 'MPEG';
+    // 3GP/3G2 are ISO-BMFF: let the MP4 reader try them first.
+    return '';
+  }
+
+  globalThis.MacengMeta = { parse, analyze, fmt, containerOf };
 })();

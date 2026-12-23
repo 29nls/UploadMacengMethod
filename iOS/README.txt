@@ -405,6 +405,17 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 - Versi manifest dan footer: v1.15.3.
 
 
+v1.15.9 - Dukungan container AVI, FLV, WMV, dan MPEG di jalur lokal
+------------------------------------------------
+
+- File non-MP4 dikenali lewat magic bytes (RIFF/AVI, FLV, ASF/WMV, MPEG-TS, MPEG-PS) dan container itu kini diterima lewat jalur lokal: FFmpeg.wasm men-decode lalu meng-encode ulang ke H.264/AAC MP4, kemudian dipatch seperti biasa.
+- Input file: atribut accept TikTok diperlebar sementara saat kartu membuka dialog file, sehingga picker OS tidak menyembunyikan .mkv/.avi/.flv/.wmv/.mpeg.
+- Chip format baru (AVI, FLV, WMV, MPEG) hanya tampil bila file yang dipilih cocok.
+- Server: deteksi container digeneralisasi; MKV tetap remux cepat (-c:v copy) untuk mode auto, sedangkan AVI/FLV/WMV/MPEG di-encode ulang.
+- Hasil selalu dikirim sebagai .mp4 (ekstensi sumber diganti).
+- Versi manifest dan footer: v1.15.9.
+
+
 v1.15.7 - File MKV dikirim sebagai .mp4 dan encode lokal gagal cepat
 ------------------------------------------------
 

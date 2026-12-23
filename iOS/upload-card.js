@@ -68,8 +68,24 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     } catch (_) {}
   }
 
+  const VIDEO_ACCEPT = 'video/*,.mp4,.m4v,.mov,.mkv,.avi,.flv,.wmv,.mpeg,.mpg';
   const isVideoInput = (el) => el && el.tagName === 'INPUT' && el.type === 'file' && !el.disabled &&
-    (!el.accept || /video|mp4|mov|mkv/i.test(el.accept));
+    (!el.accept || /video|mp4|mov|mkv|avi|flv|wmv|mpeg|mpg/i.test(el.accept));
+  // TikTok's own accept list may hide MKV/AVI/FLV from the OS picker; widen it
+  // for the input we drive and restore the original once the dialog closes.
+  function relaxAccept(input) {
+    if (!input || !input.accept) return;
+    if (/\.avi\b/i.test(input.accept)) return;
+    const original = input.accept;
+    input.accept = VIDEO_ACCEPT;
+    const restore = () => {
+      try { if (input.accept === VIDEO_ACCEPT) input.accept = original; } catch (_) {}
+      input.removeEventListener('change', restore);
+      input.removeEventListener('cancel', restore);
+    };
+    input.addEventListener('change', restore);
+    input.addEventListener('cancel', restore);
+  }
   // Include open shadow roots: some TikTok builds host the picker inside one.
   function allFileInputs(root = document, out = []) {
     let list = [];
@@ -277,11 +293,20 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   function markChips(card, meta, file) {
     if (!card) return;
     const name = String((file && file.name) || '').toLowerCase();
-    const isMkv = /\.mkv$/.test(name) || (meta && meta.container === 'MKV');
+    const extOf = (e) => name.endsWith('.' + e);
+    const containers = {
+      mkv: ['mkv', 'webm'], avi: ['avi'], flv: ['flv'], wmv: ['wmv', 'asf'],
+      mpeg: ['mpeg', 'mpg'], mp4: ['mp4', 'm4v'], mov: ['mov'],
+    };
     card.querySelectorAll('.maceng-chips i').forEach(c => {
       const k = c.dataset.k;
-      if (k === 'mkv') { c.classList.toggle('on', isMkv); return; }
-      c.classList.toggle('on', !!meta && (k === meta.codecKey || k === meta.container.toLowerCase()));
+      if (containers[k]) {
+        const byName = containers[k].some(extOf);
+        const byMeta = !!meta && meta.container === k.toUpperCase();
+        c.classList.toggle('on', byName || byMeta);
+        return;
+      }
+      c.classList.toggle('on', !!meta && k === meta.codecKey);
     });
   }
   function showInfo(card, file, meta) {
@@ -296,11 +321,12 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     renderAnalysis(card, meta);
     card.classList.add('has-file');
   }
-  // Patching always yields an ISO-BMFF MP4; an .mkv source name would make
-  // TikTok Studio's uploader reject the bytes it is handed.
+  // Everything delivered is an ISO-BMFF MP4; a .mkv/.avi/.flv/.wmv/.mpg name
+  // would make TikTok Studio's uploader reject the bytes it is handed.
   function mp4Name(name) {
     const s = String(name || '');
-    return /\.mkv$/i.test(s) ? s.replace(/\.mkv$/i, '.mp4') : s;
+    return /\.(?:mkv|webm|avi|flv|wmv|asf|mpg|mpeg|m4v)$/i.test(s)
+      ? s.replace(/\.[^.]+$/, '.mp4') : s;
   }
 
   // One buffer for the whole file: the page holds this single copy plus the
@@ -533,6 +559,34 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         const bytes = await readAll(file, card);
         setState(card, 'analyzing');
         meta = null;
+        // AVI/FLV/WMV/MPEG/TS are not ISO-BMFF, so the MP4 reader rejects them.
+        // They are decoded and re-encoded to MP4 locally, then patched.
+        const C = globalThis.MacengMeta && globalThis.MacengMeta.containerOf;
+        const srcContainer = C ? C(bytes) : '';
+        if (srcContainer) {
+          const R = globalThis.MacengReencode;
+          if (!R || typeof R.transcode !== 'function' || !R.available()) throw new Error(ENCODE_UNAVAILABLE_MSG);
+          if (R.tooLarge(bytes)) throw new Error(REENCODE_MAX_MSG);
+          setState(card, 'reencoding');
+          const encoded = await R.transcode(bytes, {
+            mode: mode === 'hq' ? 'hq' : 'auto',
+            sourceExt: '.' + srcContainer.toLowerCase(),
+            meta: null,
+            onProgress: (p) => {
+              paint(card, STAGE.reencodeStart + Math.round(p * (STAGE.reencodeEnd - STAGE.reencodeStart)));
+            },
+          });
+          paint(card, STAGE.reencodeEnd);
+          setState(card, 'patching');
+          const patched = globalThis.MacengMp4Patcher.processAndReport(encoded);
+          paint(card, STAGE.repatchDone);
+          const outMeta = globalThis.MacengMeta && globalThis.MacengMeta.analyze
+            ? globalThis.MacengMeta.analyze(patched.bytes) : null;
+          if (outMeta) { outMeta.container = srcContainer; showInfo(card, file, outMeta); markChips(card, outMeta, file); }
+          meta = outMeta;
+          setState(card, 'preparing');
+          out = new File([patched.bytes], mp4Name(file.name), { type: 'video/mp4', lastModified: Date.now() });
+        } else {
         try {
           const M = globalThis.MacengMeta;
           meta = M && M.analyze ? M.analyze(bytes) : M.parse(bytes);
@@ -573,6 +627,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
 
         setState(card, 'preparing');
         out = new File([res.bytes], mp4Name(file.name), { type: 'video/mp4', lastModified: Date.now() });
+        }
       }
     } catch (err) {
       note = S('fail') + (err && err.message ? err.message : err);
@@ -658,7 +713,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     // stays as the fallback when the page exposes no input yet.
     const found = discoverButton();
     const i = (found && found.input) || findInput();
-    if (i && i.isConnected) { try { i.click(); return; } catch (_) {} }
+    if (i && i.isConnected) { try { relaxAccept(i); i.click(); return; } catch (_) {} }
     if (nativeBtn && nativeBtn.isConnected) { nativeBtn.click(); return; }
     if (found && found.el && found.el.isConnected) found.el.click();
   }
@@ -684,7 +739,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       <div class="maceng-card" data-state="ready" data-btn="pick">
         <div class="maceng-head"><b>MACENG</b><span class="maceng-state"></span></div>
         <div class="maceng-chips">
-          <i data-k="avc">H.264/AVC</i><i data-k="hevc">H.265/HEVC</i><i data-k="mp4">MP4</i><i data-k="mov">MOV</i><i data-k="mkv">MKV</i>
+          <i data-k="avc">H.264/AVC</i><i data-k="hevc">H.265/HEVC</i><i data-k="mp4">MP4</i><i data-k="mov">MOV</i><i data-k="mkv">MKV</i><i data-k="avi">AVI</i><i data-k="flv">FLV</i><i data-k="wmv">WMV</i><i data-k="mpeg">MPEG</i>
         </div>
         <div class="maceng-prompt" data-i="prompt"></div>
         <button type="button" class="maceng-btn"></button>

@@ -86,7 +86,7 @@
         sendError(job, 'Encoder lokal tidak tersedia. Local encoder unavailable.' + (msg ? ' (' + msg + ')' : ''));
       };
       try {
-        worker.postMessage({ type: 'run', id: job.id, input: data.input, args: data.args }, [data.input]);
+        worker.postMessage({ type: 'run', id: job.id, input: data.input, args: data.args, sourceExt: data.sourceExt || '' }, [data.input]);
       } catch (err) {
         sendError(job, 'Encoder lokal gagal dimulai. Local encoder failed to start. ' + String((err && err.message) || err));
       }
