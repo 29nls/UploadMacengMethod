@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "UploadMacengMethod Local",
   "version": "{{VERSION}}",
-  "description": "UploadMacengMethod v1.14: browser-local MP4 faststart patch, GPU WebCodecs HDR encode, and FFmpeg fallback for TikTok Studio.",
+  "description": "Patch MP4 faststart, caption, dan konversi HDR (HLG, HDR10+, DV) untuk TikTok Studio. Lokal di browser, server opsional.",
   "minimum_chrome_version": "111",
   "action": {
     "default_title": "UploadMacengMethod",
