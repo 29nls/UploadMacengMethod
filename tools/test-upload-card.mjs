@@ -414,7 +414,7 @@ function fileList(files) {
 // ---------------------------------------------------------------------------
 // sandbox
 // ---------------------------------------------------------------------------
-function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, serverUrl, server, container, touch = false } = {}) {
+function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, serverUrl, server, container, touch = false, ua, maxTouchPoints, uaMobile } = {}) {
   doc = new Doc();
   win = new ElementNode('#window');
   const changedListeners = [];
@@ -422,9 +422,14 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, 
   const sandbox = {
     window: win,
     document: doc,
-    navigator: touch
-      ? { language: lang === 'id' ? 'id-ID' : 'en-US', maxTouchPoints: 5, userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36' }
-      : { language: lang === 'id' ? 'id-ID' : 'en-US', maxTouchPoints: 0, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36' },
+    navigator: {
+      language: lang === 'id' ? 'id-ID' : 'en-US',
+      maxTouchPoints: maxTouchPoints ?? (touch ? 5 : 0),
+      userAgent: ua || (touch
+        ? 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36'
+        : 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36'),
+      ...(uaMobile === undefined ? {} : { userAgentData: { mobile: uaMobile } }),
+    },
     location: { origin: 'https://www.tiktok.com', href: 'https://www.tiktok.com/tiktokstudio/upload' },
     chrome: {
       storage: {
@@ -689,6 +694,43 @@ async function run() {
     record('1-desktop-accept', 'desktop keeps the wide accept and capture untouched',
       /mkv/.test(fx.input.accept) && fx.input.hasAttribute('capture'),
       'accept=' + fx.input.accept + ' capture=' + fx.input.hasAttribute('capture'));
+  }
+  {
+    // A touchscreen laptop is still a desktop: its picker must keep MKV/AVI.
+    load({ maxTouchPoints: 10, ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36', uaMobile: false });
+    const fx = uploadPage({ text: 'Select video' });
+    fx.input.setAttribute('capture', '');
+    await decorateWait();
+    overlay().click();
+    await settle(2);
+    record('1-touch-laptop-accept', 'touchscreen laptop keeps the wide accept list',
+      /mkv/.test(fx.input.accept) && fx.input.hasAttribute('capture'),
+      'accept=' + fx.input.accept + ' capture=' + fx.input.hasAttribute('capture'));
+  }
+  {
+    // iPadOS reports Macintosh + touch; it counts as mobile.
+    load({ maxTouchPoints: 5, ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15' });
+    const fx = uploadPage({ text: 'Select video' });
+    await decorateWait();
+    overlay().click();
+    await settle(2);
+    record('1-ipados-accept', 'iPadOS (Macintosh UA + touch) narrows accept',
+      fx.input.accept === '.mp4,.m4v,.mov,video/mp4,video/quicktime',
+      'accept=' + fx.input.accept);
+  }
+  {
+    // capture="environment" must come back as-is, not as an empty string.
+    load({ touch: true });
+    const fx = uploadPage({ text: 'Select video' });
+    fx.input.setAttribute('capture', 'environment');
+    await decorateWait();
+    overlay().click();
+    await settle(2);
+    const dropped = !fx.input.hasAttribute('capture');
+    dispatch(fx.input, new FakeEvent('change', { bubbles: true }));
+    record('1-capture-restore', 'capture value is restored exactly after the picker closes',
+      dropped && fx.input.getAttribute('capture') === 'environment',
+      'dropped=' + dropped + ' restored=' + fx.input.getAttribute('capture'));
   }
 
   // ---- 2. delivery -------------------------------------------------------

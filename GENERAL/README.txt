@@ -399,6 +399,14 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 
 
 
+v1.16.2 - Picker mobile hanya di ponsel dan tablet
+------------------------------------------------
+
+- Deteksi mobile memakai user agent (Android/iPhone/iPod/Mobile), `navigator.userAgentData.mobile`, dan iPadOS (Macintosh + layar sentuh). Laptop dengan layar sentuh tetap memakai daftar format lengkap, jadi MKV/AVI/FLV tidak hilang.
+- Input tanpa atribut `accept` kini tetap kehilangan `capture` sementara di perangkat mobile, dan nilai `capture` asli (mis. `environment`) dipulihkan apa adanya setelah dialog ditutup.
+- Kasus uji baru: `1-touch-laptop-accept`, `1-ipados-accept`, `1-capture-restore`; `tools/test-upload-card.mjs` 56/56 lulus.
+
+
 v1.16.1 - Picker mobile diarahkan ke galeri
 ------------------------------------------------
 
