@@ -330,6 +330,7 @@ async function run() {
       && has(safe, '-b:v', '15000k') && has(safe, '-g', '120') && has(safe, '-b:a', '192k')
       && has(safe, '-c:a', 'aac') && has(safe, '-preset', 'faster') && has(safe, '-pix_fmt', 'yuv420p')
       && has(safe, '-color_trc', 'bt709') && has(safe, '-movflags', '+faststart')
+      && has(safe, '-filter_threads', '1')
       && !has(safe, '-crf') && safe.some((x) => x.startsWith('scale=')),
       'safe=' + JSON.stringify(safe));
     const safeLow = t.R.buildArgs({ w: 1080, h: 1920, fps: 30, fpsNum: 30, fpsDen: 1, bitrate: 1000000, hdrMode: 'sdr' }, 'safe');
@@ -358,10 +359,11 @@ async function run() {
     record('20b-transcode-uses-meta',
       has(tcDims, '-r', '25') && has(tcDims, '-b:v', '6000k'), 'args=' + JSON.stringify(tcDims));
     const tcSafe = t.R.buildTranscodeArgs({ fps: 120, fpsNum: 120, fpsDen: 1, bitrate: 3000000 }, 'safe');
+    // >1080p non-MP4 sources are downscaled too: scale filter + single-thread graph.
     record('20f-transcode-safe',
       has(tcSafe, '-f', 'mp4') && has(tcSafe, '-r', '60/1') && has(tcSafe, '-b:v', '12000k')
       && has(tcSafe, '-g', '120') && has(tcSafe, '-b:a', '192k') && has(tcSafe, '-level', '4.2')
-      && tcSafe.includes('format=yuv420p') && !tcSafe.some((a) => /(^|,)scale=/.test(a)),
+      && has(tcSafe, '-filter_threads', '1') && tcSafe.some((a) => a.startsWith('scale=')),
       'args=' + JSON.stringify(tcSafe));
   }
   {
@@ -522,6 +524,7 @@ async function run() {
     record('27-safe-uses-ffmpeg-args',
       hwCalled === 0 && t.frames.length === 1 && out.length === 32
       && has('-level', '4.2') && has('-r', '60/1') && has('-g', '120') && has('-b:v', '12000k') && has('-b:a', '192k')
+      && has('-filter_threads', '1')
       && t.R.shouldUseHardware({ mode: 'safe', preferHardware: true }) === false,
       'hw=' + hwCalled + ' frames=' + t.frames.length + ' args=' + JSON.stringify(a.slice(0, 20)));
   }

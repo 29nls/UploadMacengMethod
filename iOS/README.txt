@@ -413,6 +413,7 @@ v1.16.3 - Mode TikTok-safe (1080p60 CFR)
 - Peringatan kartu baru untuk sumber di atas 1080p (`res-over-1080`); `fps-high` sekarang memakai batas 60 fps untuk semua resolusi.
 - Server: mode `safe` memakai x264 dengan argumen yang sama (GOP, bitrate, audio 192k) untuk MP4/MOV dan container MKV/AVI/FLV/WMV/MPEG.
 - Mode `safe` selalu lewat FFmpeg (bukan WebCodecs) supaya level, GOP, dan bitrate tepat.
+- Downscale >1080p berjalan di FFmpeg.wasm untuk MP4 maupun MKV/AVI/FLV: filter graph dijalankan single-thread (`-filter_threads 1`) karena filter `scale` menggantung di core multithread tanpa itu.
 - Versi manifest dan footer: v1.16.3.
 
 

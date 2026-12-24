@@ -136,7 +136,7 @@
           sendToHost({
             maceng: MSG, type: 'run', id,
             url: config.url, token: config.token,
-            mode: o.mode === 'hq' ? 'hq' : 'auto',
+            mode: o.mode === 'hq' ? 'hq' : o.mode === 'safe' ? 'safe' : 'auto',
             hdr: o.hdr || 'off',
             name: o.name || (file && file.name) || '',
             input: payload,

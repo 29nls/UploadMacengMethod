@@ -101,7 +101,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     if (mode === 'safe') return buildSafeArgs(meta, false);
     const m = meta && typeof meta === 'object' ? meta : null;
     const hq = mode === 'hq';
-    const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
+    // The scale filter stalls the multithread wasm core unless the filter graph
+    // runs single-threaded; -filter_threads 1 keeps it working (verified in
+    // Chromium and Brave on a >1080p source).
+    const args = ['-filter_threads', '1', '-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
     args.push('-vf', SCALE_FILTER);
     const fps = fpsArg(m);
     if (fps) args.push('-r', fps);
@@ -118,8 +121,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   // H.264 High@4.2 with a 2 s GOP, 12-15 Mbps video and AAC 192 kbps.
   function buildSafeArgs(meta, transcode) {
     const m = meta && typeof meta === 'object' ? meta : null;
-    const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
-    args.push('-vf', transcode ? 'format=yuv420p' : SCALE_FILTER);
+    // Single-thread the filter graph so the scale filter downscales >1080p
+    // sources (MP4 and non-MP4 containers alike) without stalling the wasm core.
+    const args = ['-filter_threads', '1', '-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
+    args.push('-vf', SCALE_FILTER);
     args.push('-r', safeFpsArg(m));
     args.push('-c:v', 'libx264', '-preset', 'faster', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p');
     args.push('-b:v', safeBitrateKbps(m) + 'k');
