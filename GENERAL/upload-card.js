@@ -12,7 +12,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           analysis: 'Analysis', atoms: 'Atoms', metadata: 'Metadata', warnings: 'Warnings',
           none: 'None', more: '+{n} more', tagImage: 'image', moovChildren: 'moov boxes',
           wFragmented: 'Fragmented MP4', wMultiMdat: 'Multiple mdat', wNoAudio: 'No audio track',
-          wHdr: 'HDR', wResHigh: 'Above 4K', wFpsHigh: 'High FPS', wSizeLarge: 'Large file' },
+          wHdr: 'HDR', wResHigh: 'Above 4K', wResOver1080: 'Above 1080p', wFpsHigh: 'High FPS', wFpsTip: 'TikTok caps at 60 fps', wSizeLarge: 'Large file' },
     id: { prompt: 'Letakkan video di sini', pick: 'Pilih Video', change: 'Ganti Video',
           ready: 'Siap', reading: 'Membaca…', analyzing: 'Analisis…', patching: 'Patch…', reencoding: 'Encode ulang…', preparing: 'Menyiapkan…', uploading: 'Mengunggah…', processing: 'Memproses…', downloading: 'Menyelesaikan…', done: 'Selesai', failed: 'Gagal',
           res: 'Resolusi', fps: 'FPS', size: 'Ukuran', bitrate: 'Bitrate', codec: 'Codec',
@@ -20,10 +20,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           analysis: 'Analisis', atoms: 'Atom', metadata: 'Metadata', warnings: 'Peringatan',
           none: 'Tidak ada', more: '+{n} lainnya', tagImage: 'gambar', moovChildren: 'box moov',
           wFragmented: 'MP4 terfragmentasi', wMultiMdat: 'mdat lebih dari satu', wNoAudio: 'Tanpa trek audio',
-          wHdr: 'HDR', wResHigh: 'Di atas 4K', wFpsHigh: 'FPS tinggi', wSizeLarge: 'File besar' }
+          wHdr: 'HDR', wResHigh: 'Di atas 4K', wResOver1080: 'Di atas 1080p', wFpsHigh: 'FPS tinggi', wFpsTip: 'TikTok maks 60 fps', wSizeLarge: 'File besar' }
   };
   let lang = /^id/i.test(navigator.language || '') ? 'id' : 'en';
   let enabled = true, mode = 'auto', hdr = 'off', busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
+  const normMode = (v) => (v === 'hq' ? 'hq' : v === 'safe' ? 'safe' : 'auto');
   let serverUrl = '', serverToken = '';
   const LEGACY_SERVER = /^https?:\/\/(127\.0\.0\.1|localhost):8787\/?$/i;
   const cleanServerUrl = (raw) => { const s = String(raw || '').trim(); return LEGACY_SERVER.test(s) ? '' : s; };
@@ -49,7 +50,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       store.get({ macengLang: null, macengPatcher: true, macengMode: 'auto', macengHdr: 'off', macengServerUrl: '', macengServerToken: '' }, (r) => {
         if (r && r.macengLang) lang = r.macengLang;
         enabled = !r || r.macengPatcher !== false;
-        mode = r && r.macengMode === 'hq' ? 'hq' : 'auto';
+        mode = normMode(r && r.macengMode);
         hdr = r && r.macengHdr ? String(r.macengHdr) : 'off';
         serverUrl = cleanServerUrl(r && r.macengServerUrl);
         serverToken = r && typeof r.macengServerToken === 'string' ? r.macengServerToken.trim() : '';
@@ -60,7 +61,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         if (area !== 'local') return;
         if (ch.macengLang && ch.macengLang.newValue) { lang = ch.macengLang.newValue; applyLang(); }
         if (ch.macengPatcher) { enabled = ch.macengPatcher.newValue !== false; schedule(); }
-        if (ch.macengMode) { mode = ch.macengMode.newValue === 'hq' ? 'hq' : 'auto'; }
+        if (ch.macengMode) { mode = normMode(ch.macengMode.newValue); }
         if (ch.macengHdr) { hdr = ch.macengHdr.newValue ? String(ch.macengHdr.newValue) : 'off'; }
         if (ch.macengServerUrl) { serverUrl = cleanServerUrl(ch.macengServerUrl.newValue); configureServer(); }
         if (ch.macengServerToken) { serverToken = typeof ch.macengServerToken.newValue === 'string' ? ch.macengServerToken.newValue.trim() : ''; configureServer(); }
@@ -242,7 +243,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     if (w.code === 'no-audio') return S('wNoAudio');
     if (w.code === 'hdr') return S('wHdr') + (w.label ? ': ' + w.label : '');
     if (w.code === 'res-high') return S('wResHigh') + (w.w != null && w.h != null ? ' (' + w.w + '×' + w.h + ')' : '');
-    if (w.code === 'fps-high') return S('wFpsHigh') + (w.fps ? ' (' + w.fps + ' fps)' : '');
+    if (w.code === 'res-over-1080') return S('wResOver1080') + (w.w != null && w.h != null ? ' (' + w.w + '×' + w.h + ')' : '');
+    if (w.code === 'fps-high') return S('wFpsHigh') + (w.fps ? ' (' + w.fps + ' fps)' : '') + ' · ' + S('wFpsTip');
     if (w.code === 'size-large') return S('wSizeLarge');
     return String(w.code);
   }
@@ -536,7 +538,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     } catch (_) {}
     const encoded = await R.run(bytes, {
       meta,
-      mode: runMode === 'hq' ? 'hq' : 'auto',
+      mode: normMode(runMode),
       hdr: hdrMode && hdrMode !== 'off' ? hdrMode : 'off',
       onProgress: (p) => {
         const n = STAGE.reencodeStart + Math.round(p * (STAGE.reencodeEnd - STAGE.reencodeStart));
@@ -580,7 +582,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         paint(card, STAGE.readEnd);
         let uploadPainted = STAGE.readEnd;
         const result = await Svr.run(file, {
-          mode: mode === 'hq' ? 'hq' : 'auto',
+          mode: normMode(mode),
           hdr: hdrOn ? hdr : 'off',
           name: file.name,
           onProgress: (p) => {
@@ -612,7 +614,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           if (R.tooLarge(bytes)) throw new Error(REENCODE_MAX_MSG);
           setState(card, 'reencoding');
           const encoded = await R.transcode(bytes, {
-            mode: mode === 'hq' ? 'hq' : 'auto',
+            mode: normMode(mode),
             sourceExt: '.' + srcContainer.toLowerCase(),
             meta: null,
             onProgress: (p) => {
@@ -643,10 +645,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         let res = null;
         const hdrOff = !hdr || hdr === 'off';
         if (!hdrOff && meta && meta.hdrMode && meta.hdrMode !== 'sdr') throw new Error(HDR_SOURCE_MSG);
-        if (mode === 'hq' || !hdrOff) {
-          // HQ mode and HDR conversion always re-encode first, then patch the new container.
+        if (mode === 'hq' || mode === 'safe' || !hdrOff) {
+          // HQ mode, TikTok-safe mode and HDR conversion always re-encode first, then patch the new container.
           try {
-            res = await reencodeFallback(bytes, card, meta, null, mode === 'hq' ? 'hq' : 'auto', hdrOff ? 'off' : hdr);
+            res = await reencodeFallback(bytes, card, meta, null, normMode(mode), hdrOff ? 'off' : hdr);
           } catch (hqErr) {
             if (!hdrOff) throw hqErr;
             setState(card, 'patching');

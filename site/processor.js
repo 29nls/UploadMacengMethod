@@ -212,7 +212,7 @@
   // Single-request fallback for servers that predate the TUS endpoints.
   async function legacyProcess({ base, file, mode, hdr, token, signal, onStage }) {
     const url = new URL(`${base}/api/process`);
-    url.searchParams.set('mode', mode === 'hq' ? 'hq' : 'auto');
+    url.searchParams.set('mode', mode === 'hq' ? 'hq' : mode === 'safe' ? 'safe' : 'auto');
     url.searchParams.set('hdr', String(hdr || 'off'));
     url.searchParams.set('name', file.name || 'video.mp4');
     onStage('uploading', 0, NaN);
@@ -857,7 +857,7 @@
       const out = await tusUpload({
         base,
         file,
-        mode: modeInput.value === 'hq' ? 'hq' : 'auto',
+        mode: modeInput.value === 'hq' ? 'hq' : modeInput.value === 'safe' ? 'safe' : 'auto',
         hdr: hdrInput.value || 'off',
         token: token(),
         signal: controller.signal,

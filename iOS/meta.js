@@ -328,7 +328,10 @@
     const w = base.w, h = base.h;
     const big = w != null && h != null && (w > 4096 || h > 4096);
     if (big) warnings.push({ code: 'res-high', w, h });
-    const fpsLimit = big ? 60 : 120;
+    // TikTok serves at most 1080p; anything larger is downscaled by TikTok or by TikTok-safe mode.
+    if (w != null && h != null && Math.min(w, h) > 1080) warnings.push({ code: 'res-over-1080', w, h });
+    // TikTok's content posting spec caps at 60 fps; above that its transcoder retimes the video.
+    const fpsLimit = 60;
     if (base.fps > fpsLimit) warnings.push({ code: 'fps-high', fps: Math.round(base.fps * 100) / 100, limit: fpsLimit });
     if (bytes.length > LARGE_FILE) warnings.push({ code: 'size-large', size: bytes.length });
 

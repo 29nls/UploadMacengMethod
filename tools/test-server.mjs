@@ -149,9 +149,18 @@ try {
       && aviHq.meta && aviHq.meta.w === 160 && aviHq.meta.h === 90,
     `status=${aviHq.res.status} engine=${aviHq.engine}`);
 
+  const aviSafe2 = await processReq('safe', 'off', 'testtoken', aviInput, 'test.avi', 'video/x-msvideo');
+  check('avi-safe', aviSafe2.res.status === 200 && aviSafe2.engine === 'ffmpeg-avi-safe'
+      && aviSafe2.meta && aviSafe2.meta.w === 160 && aviSafe2.meta.h === 90,
+    `status=${aviSafe2.res.status} engine=${aviSafe2.engine}`);
+
   const hq = await processReq('hq', 'off', 'testtoken');
   check('hq-reencode', hq.res.status === 200 && hq.engine === 'ffmpeg-hq' && hq.meta && hq.meta.w === 160 && hq.meta.h === 90,
     `status=${hq.res.status} engine=${hq.engine} dims=${hq.meta && hq.meta.w}x${hq.meta && hq.meta.h}`);
+
+  const safe = await processReq('safe', 'off', 'testtoken');
+  check('safe-reencode', safe.res.status === 200 && safe.engine === 'ffmpeg-safe' && safe.meta && safe.meta.w === 160 && safe.meta.h === 90,
+    `status=${safe.res.status} engine=${safe.engine} dims=${safe.meta && safe.meta.w}x${safe.meta && safe.meta.h}`);
 
   const hlg = await processReq('auto', 'hlg', 'testtoken');
   check('hdr-hlg', hlg.res.status === 200 && hlg.engine === 'ffmpeg-hdr-hlg' && hlg.meta && hlg.meta.hdr === 'HLG' && hlg.meta.codec.startsWith('H.265 Main10'),

@@ -443,7 +443,25 @@ results.push(caseResult('analyze-res-fps', () => {
     stts: sttsBox(10, 5), // 200 fps
   }));
   eq(warningCodes(hd).includes('res-high'), false, 'no res-high for 1080p');
-  eq(hd.warnings.some((w) => w.code === 'fps-high' && w.limit === 120 && w.fps === 200), true, 'fps-high uses 120 limit at 1080p');
+  eq(hd.warnings.some((w) => w.code === 'fps-high' && w.limit === 60 && w.fps === 200), true, 'fps-high uses 60 limit at 1080p');
+  const fhd120 = meta.analyze(buildMovie({
+    w: 1080, h: 1920,
+    mdhd: mdhdBox(12000, 120000),
+    stts: sttsBox(10, 100), // 120 fps
+  }));
+  eq(fhd120.fps, 120, '120 fps computed');
+  eq(fhd120.warnings.some((w) => w.code === 'fps-high' && w.limit === 60 && w.fps === 120), true, 'fps-high at 1080p120 (TikTok caps at 60)');
+  eq(warningCodes(fhd120).includes('res-over-1080'), false, 'no res-over-1080 for 1080x1920');
+  eq(warningCodes(hd).includes('res-over-1080'), false, 'no res-over-1080 for 1920x1080');
+  eq(big.warnings.some((w) => w.code === 'res-over-1080' && w.w === 7680 && w.h === 4320), true, 'res-over-1080 also above 4K');
+  const qhd = meta.analyze(buildMovie({
+    w: 2560, h: 1440,
+    mdhd: mdhdBox(1000, 100000),
+    stts: sttsBox(10, 5), // 200 fps
+  }));
+  eq(qhd.warnings.some((w) => w.code === 'res-over-1080' && w.w === 2560 && w.h === 1440), true, 'res-over-1080 warning for 1440p');
+  eq(warningCodes(qhd).includes('res-high'), false, 'no res-high for 1440p');
+  eq(qhd.warnings.some((w) => w.code === 'fps-high' && w.limit === 60 && w.fps === 200), true, 'fps-high above 60 fps');
 }));
 
 results.push(caseResult('metadata-malformed', () => {

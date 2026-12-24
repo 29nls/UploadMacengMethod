@@ -1454,6 +1454,72 @@ async function run() {
         patchCalls === 1 && runCalls === 1 && seen.length === 0
         && held.length === 0 && state === 'failed');
   }
+  {
+    // TikTok-safe mode always re-encodes first with the safe profile, then patches the output
+    const R = stubReencode((bytes) => {
+      const out = new Uint8Array(bytes.length);
+      out.set(bytes);
+      out[0] = 7;
+      return out;
+    });
+    await fallbackCase('6-mode-safe-encodes-first',
+      'TikTok-safe mode re-encodes first with the safe profile and patches the encoded output',
+      {
+        mode: 'safe',
+        patcher: (bytes) => ({ bytes }),
+        reencode: R,
+      },
+      ({ patchCalls, runCalls, seen, state, delivered }) => {
+        const o = stubReencode.lastOpts || {};
+        return patchCalls === 1 && runCalls === 1 && o.mode === 'safe'
+          && seen.length === 2 && delivered.length === 1 && delivered[0].firstByte === 7
+          && state === 'done';
+      });
+  }
+  {
+    // TikTok-safe falls back to FastStart when the encoder fails
+    const R = stubReencode(() => { throw new Error('Encode ulang gagal. Re-encode failed.'); });
+    await fallbackCase('6-mode-safe-fallback-patch',
+      'TikTok-safe mode falls back to FastStart patch when re-encode fails',
+      {
+        mode: 'safe',
+        patcher: (bytes) => ({ bytes: new Uint8Array([1, ...bytes.slice(1)]) }),
+        reencode: R,
+      },
+      ({ patchCalls, runCalls, seen, state, delivered }) =>
+        patchCalls === 1 && runCalls === 1 && seen.length === 2
+        && delivered.length === 1 && delivered[0].firstByte === 1 && state === 'done');
+  }
+  {
+    // TikTok-safe passes the mode to the non-MP4 transcode path too
+    let tOpts = null;
+    const R = {
+      available: () => true,
+      tooLarge: () => false,
+      tooBigDims: () => false,
+      transcode: async (bytes, opts) => {
+        tOpts = opts;
+        const out = new Uint8Array(bytes.length).fill(0x11);
+        out[0] = 9;
+        return out;
+      },
+    };
+    load({ container: 'AVI', mode: 'safe', reencode: R, patcher: (bytes) => ({ bytes }) });
+    const fx = uploadPage({ text: 'Select video' });
+    await decorateWait();
+    fx.input.pickHandler = () => {
+      fx.input.files = [new FakeFile([new Uint8Array(32).fill(0x00)], 'clip.avi', { type: 'video/x-msvideo' })];
+      dispatch(fx.input, new FakeEvent('input', { bubbles: true }));
+      dispatch(fx.input, new FakeEvent('change', { bubbles: true }));
+    };
+    overlay().click();
+    await settle(80);
+    const card = doc.querySelector('.maceng-card');
+    record('6-mode-safe-transcode',
+      'TikTok-safe passes mode safe to the container transcode path',
+      card && card.dataset.state === 'done' && !!tOpts && tOpts.mode === 'safe',
+      'state=' + (card && card.dataset.state) + ' mode=' + (tOpts && tOpts.mode));
+  }
 
   // ---- 6b. non-MP4 containers (AVI/FLV/WMV/MPEG) -----------------------
   {
@@ -1563,7 +1629,7 @@ async function run() {
       && tags.includes('©too') && tags.includes('UploadMacengMethod') && tags.includes('covr') && tags.includes('image · 1024 B')
       && warns.length === 6 && warnTexts.includes('Fragmented MP4 (moof)') && warnTexts.includes('Multiple mdat ×2')
       && warnTexts.includes('HDR: HDR10') && warnTexts.includes('Above 4K (7680×4320)')
-      && warnTexts.includes('High FPS (100 fps)') && warnTexts.includes('No audio track')
+      && warnTexts.includes('High FPS (100 fps) · TikTok caps at 60 fps') && warnTexts.includes('No audio track')
       && warns.find((w) => w.textContent === 'No audio track').className.includes('info'),
       'btn=' + btnLabel + ' headings=' + headings + ' atoms=' + atoms.length + ' moov=' + moov + ' tags=' + tags + ' warns=' + warnTexts.join('|'));
 
@@ -1599,7 +1665,7 @@ async function run() {
       && tagsId.includes('gambar · 1024 B')
       && warnsId.includes('MP4 terfragmentasi') && warnsId.includes('mdat lebih dari satu')
       && warnsId.includes('HDR: HDR10') && warnsId.includes('Di atas 4K')
-      && warnsId.includes('FPS tinggi') && warnsId.includes('Tanpa trek audio')
+      && warnsId.includes('FPS tinggi (100 fps) · TikTok maks 60 fps') && warnsId.includes('Tanpa trek audio')
       && panel.getAttribute('hidden') === null && btn.getAttribute('aria-expanded') === 'true',
       'btn=' + btnId + ' headings=' + headingsId + ' tags=' + tagsId + ' warns=' + warnsId + ' open=' + (panel.getAttribute('hidden') === null));
   }

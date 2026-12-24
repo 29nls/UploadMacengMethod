@@ -5,9 +5,10 @@ Install:
 2. Open chrome://extensions (or edge://extensions) and enable Developer mode.
 3. Click Load unpacked and select the extracted folder.
 
-Fitur saat ini (v1.13.0): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
-re-encode lokal FFmpeg.wasm (mode FastStart otomatis dan mode HQ Encode: sisi pendek maksimal 1080, FPS dan
-tag HDR sumber dipertahankan, bitrate target dari sumber), analisis atom/metadata di TikTok Studio, dan
+Fitur saat ini (v1.16.3): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
+re-encode lokal FFmpeg.wasm dengan tiga mode: FastStart otomatis (patch dulu, encode ulang bila perlu), HQ Encode
+(sisi pendek maksimal 1080, FPS dan tag HDR sumber dipertahankan, bitrate target dari sumber), dan TikTok-safe
+(1080p60 CFR, H.264 High 4.2, GOP 2 detik, 12-15 Mbps, AAC 192 kbps), analisis atom/metadata di TikTok Studio, dan
 halaman Pengaturan. Ikon ekstensi 16/32/48/128 disertakan.
 Payload publish TikTok tidak diubah dan tidak ada pencarian akun kecuali opsi "Normalisasi payload publish"
 diaktifkan (default MATI). Signature caption & mention
@@ -397,6 +398,16 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 - Versi manifest dan footer: v1.15.3.
 
 
+
+
+v1.16.3 - Mode TikTok-safe (1080p60 CFR)
+------------------------------------------------
+
+- Mode encode baru `safe` (TikTok-safe) di Pengaturan, kartu upload, dan panel situs: selalu encode ulang H.264 High 4.2, sisi pendek maksimal 1080, 60 fps CFR (sumber di atas 60 fps diturunkan ke 60), GOP 2 detik, bitrate video 12-15 Mbps, audio AAC 192 kbps, lalu patch faststart.
+- Peringatan kartu baru untuk sumber di atas 1080p (`res-over-1080`); `fps-high` sekarang memakai batas 60 fps untuk semua resolusi.
+- Server: mode `safe` memakai x264 dengan argumen yang sama (GOP, bitrate, audio 192k) untuk MP4/MOV dan container MKV/AVI/FLV/WMV/MPEG.
+- Mode `safe` selalu lewat FFmpeg (bukan WebCodecs) supaya level, GOP, dan bitrate tepat.
+- Versi manifest dan footer: v1.16.3.
 
 
 v1.16.2 - Picker mobile hanya di ponsel dan tablet

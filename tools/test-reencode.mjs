@@ -323,6 +323,24 @@ async function run() {
     record('19-args-hq-default-bitrate', has(noBitrateHq, '-b:v', '10000k'), 'b:v=' + (noBitrateHq[noBitrateHq.indexOf('-b:v') + 1] || ''));
     const dv = t.R.buildArgs({ ...base, hdrMode: 'dv' }, 'auto');
     record('20-args-dv-no-color-tags', !dv.includes('-color_primaries'), 'args=' + JSON.stringify(dv.slice(dv.indexOf('-c:v'), dv.indexOf('-c:a'))));
+    // TikTok-safe: 1080p max, 60 fps CFR, H.264 High@4.2, 2 s GOP, 12-15 Mbps, AAC 192k.
+    const safe = t.R.buildArgs({ w: 2160, h: 3840, fps: 120, fpsNum: 120, fpsDen: 1, bitrate: 50000000, hdrMode: 'sdr' }, 'safe');
+    record('20c-args-safe-120fps',
+      has(safe, '-profile:v', 'high') && has(safe, '-level', '4.2') && has(safe, '-r', '60/1')
+      && has(safe, '-b:v', '15000k') && has(safe, '-g', '120') && has(safe, '-b:a', '192k')
+      && has(safe, '-c:a', 'aac') && has(safe, '-preset', 'faster') && has(safe, '-pix_fmt', 'yuv420p')
+      && has(safe, '-color_trc', 'bt709') && has(safe, '-movflags', '+faststart')
+      && !has(safe, '-crf') && safe.some((x) => x.startsWith('scale=')),
+      'safe=' + JSON.stringify(safe));
+    const safeLow = t.R.buildArgs({ w: 1080, h: 1920, fps: 30, fpsNum: 30, fpsDen: 1, bitrate: 1000000, hdrMode: 'sdr' }, 'safe');
+    record('20d-args-safe-floor-gop',
+      has(safeLow, '-b:v', '12000k') && has(safeLow, '-r', '30/1') && has(safeLow, '-g', '60'),
+      'b:v=' + (safeLow[safeLow.indexOf('-b:v') + 1] || '') + ' g=' + (safeLow[safeLow.indexOf('-g') + 1] || '')
+      + ' r=' + (safeLow[safeLow.indexOf('-r') + 1] || ''));
+    const safeUnknown = t.R.buildArgs(null, 'safe');
+    record('20e-args-safe-unknown-meta',
+      has(safeUnknown, '-r', '60/1') && has(safeUnknown, '-b:v', '12000k') && has(safeUnknown, '-g', '120'),
+      'args=' + JSON.stringify(safeUnknown));
   }
   {
     const t = setup();
@@ -339,6 +357,12 @@ async function run() {
     const tcDims = t.R.buildTranscodeArgs({ fps: 25, bitrate: 3000000, w: 1280, h: 720 }, 'hq');
     record('20b-transcode-uses-meta',
       has(tcDims, '-r', '25') && has(tcDims, '-b:v', '6000k'), 'args=' + JSON.stringify(tcDims));
+    const tcSafe = t.R.buildTranscodeArgs({ fps: 120, fpsNum: 120, fpsDen: 1, bitrate: 3000000 }, 'safe');
+    record('20f-transcode-safe',
+      has(tcSafe, '-f', 'mp4') && has(tcSafe, '-r', '60/1') && has(tcSafe, '-b:v', '12000k')
+      && has(tcSafe, '-g', '120') && has(tcSafe, '-b:a', '192k') && has(tcSafe, '-level', '4.2')
+      && tcSafe.includes('format=yuv420p') && !tcSafe.some((a) => /(^|,)scale=/.test(a)),
+      'args=' + JSON.stringify(tcSafe));
   }
   {
     let sent = null;
@@ -452,6 +476,10 @@ async function run() {
       && has(dv84, '-color_trc', 'arib-std-b67') && has(dv81, '-color_trc', 'smpte2084')
       && hlg[hlg.indexOf('-x265-params') + 1].includes('bframes=0'),
       'hlg=' + JSON.stringify(hlg.slice(0, 12)));
+    const safeHdr = t.R.buildHdrArgs({ w: 1080, h: 1920, fps: 120, fpsNum: 120, fpsDen: 1, bitrate: 20000000 }, 'safe', 'hlg');
+    record('25c-hdr-args-safe',
+      has(safeHdr, '-r', '60/1') && has(safeHdr, '-b:v', '15000k') && has(safeHdr, '-b:a', '192k'),
+      'r=' + (safeHdr[safeHdr.indexOf('-r') + 1] || '') + ' b:v=' + (safeHdr[safeHdr.indexOf('-b:v') + 1] || ''));
   }
   {
     // HDR with a hardware HEVC encoder runs through WebCodecs with the hdr option.
@@ -468,6 +496,34 @@ async function run() {
     record('26-hdr-hardware-path',
       t.frames.length === 0 && out.length === 48 && !!hwOpts && hwOpts.hdr === 'hlg' && hwOpts.mode === 'hq',
       'frames=' + t.frames.length + ' hdr=' + (hwOpts && hwOpts.hdr));
+  }
+  {
+    // TikTok-safe skips WebCodecs even on a hardware-capable device and sends
+    // the exact x264 args (level 4.2, 2 s GOP, 12-15 Mbps, AAC 192k) to FFmpeg.
+    let sent = null;
+    let hwCalled = 0;
+    const t = setup({
+      hardware: {
+        isSupported: () => true, prefersHardware: () => true,
+        encode: async () => { hwCalled++; return t.mkFtyp(48); },
+      },
+      host: (frame, msg) => {
+        if (msg.type !== 'run') return;
+        sent = msg;
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) });
+      },
+    });
+    const out = await t.R.run(t.mkBuf(16), {
+      mode: 'safe', preferHardware: true,
+      meta: { w: 1080, h: 1920, fps: 120, fpsNum: 120, fpsDen: 1, bitrate: 2000000 },
+    });
+    const a = (sent && sent.args) || [];
+    const has = (flag, val) => { const i = a.indexOf(flag); return i >= 0 && (val === undefined || a[i + 1] === val); };
+    record('27-safe-uses-ffmpeg-args',
+      hwCalled === 0 && t.frames.length === 1 && out.length === 32
+      && has('-level', '4.2') && has('-r', '60/1') && has('-g', '120') && has('-b:v', '12000k') && has('-b:a', '192k')
+      && t.R.shouldUseHardware({ mode: 'safe', preferHardware: true }) === false,
+      'hw=' + hwCalled + ' frames=' + t.frames.length + ' args=' + JSON.stringify(a.slice(0, 20)));
   }
 }
 

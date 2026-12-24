@@ -37,6 +37,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   const DEFAULT_HQ_BITRATE_KBPS = 10000;
   const DEFAULT_CRF = 20;
   const MAX_ENCODE_FPS = 60.001;
+  // TikTok-safe mode (mode "safe"): normalize SDR delivery to the documented
+  // TikTok envelope so the upload is not retimed or downscaled: short edge
+  // <=1080, fps capped at 60 as CFR, H.264 High@4.2, 2 s GOP, 12-15 Mbps
+  // video, AAC 192 kbps.
+  const SAFE_FPS = 60;
+  const SAFE_MIN_BITRATE_KBPS = 12000;
+  const SAFE_MAX_BITRATE_KBPS = 15000;
+  const SAFE_AUDIO_KBPS = 192;
   const INPUT_TOKEN = '__INPUT__';
   const OUTPUT_TOKEN = '__OUTPUT__';
 
@@ -59,11 +67,29 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     const floor = mode === 'hq' ? HQ_MIN_BITRATE_KBPS : AUTO_MIN_BITRATE_KBPS;
     return Math.max(floor, Math.min(MAX_BITRATE_KBPS, scaled));
   }
+  function modeOf(mode) { return mode === 'hq' ? 'hq' : mode === 'safe' ? 'safe' : 'auto'; }
   function fpsArg(meta) {
     if (!meta || !(meta.fps > 1)) return null;
     if (meta.fps > MAX_ENCODE_FPS) return '60000/1001';
     if (meta.fpsNum > 0 && meta.fpsDen > 0) return Math.round(meta.fpsNum) + '/' + Math.round(meta.fpsDen);
     return String(Math.round(meta.fps * 1000) / 1000);
+  }
+  function safeFpsArg(meta) {
+    if (meta && meta.fps > MAX_ENCODE_FPS) return SAFE_FPS + '/1';
+    if (meta && meta.fpsNum > 0 && meta.fpsDen > 0) return Math.round(meta.fpsNum) + '/' + Math.round(meta.fpsDen);
+    if (meta && meta.fps > 1) return String(Math.round(meta.fps * 1000) / 1000);
+    return SAFE_FPS + '/1';
+  }
+  function safeBitrateKbps(meta) {
+    const src = meta && Number.isFinite(meta.bitrate) ? meta.bitrate : 0;
+    const scaled = src > 0 ? Math.round((src * 0.877) / 1000) : SAFE_MIN_BITRATE_KBPS;
+    return Math.max(SAFE_MIN_BITRATE_KBPS, Math.min(SAFE_MAX_BITRATE_KBPS, scaled));
+  }
+  function safeGop(meta) {
+    // 2 second keyframe interval at the output frame rate.
+    const parts = String(safeFpsArg(meta)).split('/').map(Number);
+    const fps = parts.length === 2 && parts[1] > 0 ? parts[0] / parts[1] : (parts[0] > 1 ? parts[0] : SAFE_FPS);
+    return String(Math.max(2, Math.round(fps * 2)));
   }
   function colorArgs(hdrMode) {
     if (hdrMode === 'hlg') return ['-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc', '-color_range', 'tv', '-x264-params', 'colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc'];
@@ -72,6 +98,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     return [];
   }
   function buildArgs(meta, mode) {
+    if (mode === 'safe') return buildSafeArgs(meta, false);
     const m = meta && typeof meta === 'object' ? meta : null;
     const hq = mode === 'hq';
     const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
@@ -87,10 +114,28 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     args.push('-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', '-y', OUTPUT_TOKEN);
     return args;
   }
+  // TikTok-safe profile: downscale to a 1080 short edge, 60 fps CFR ceiling,
+  // H.264 High@4.2 with a 2 s GOP, 12-15 Mbps video and AAC 192 kbps.
+  function buildSafeArgs(meta, transcode) {
+    const m = meta && typeof meta === 'object' ? meta : null;
+    const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
+    args.push('-vf', transcode ? 'format=yuv420p' : SCALE_FILTER);
+    args.push('-r', safeFpsArg(m));
+    args.push('-c:v', 'libx264', '-preset', 'faster', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p');
+    args.push('-b:v', safeBitrateKbps(m) + 'k');
+    args.push('-g', safeGop(m));
+    args.push(...colorArgs('sdr'));
+    args.push('-c:a', 'aac', '-b:a', SAFE_AUDIO_KBPS + 'k', '-ac', '2');
+    args.push('-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart');
+    if (transcode) args.push('-f', 'mp4');
+    args.push('-y', OUTPUT_TOKEN);
+    return args;
+  }
   // Non-MP4 sources (AVI/FLV/WMV/MPEG/TS): the MP4 reader cannot parse them, so
   // they are decoded and re-encoded to H.264/AAC MP4 without the `scale`
   // filter -- that filter hangs inside the multithread wasm core.
   function buildTranscodeArgs(meta, mode) {
+    if (mode === 'safe') return buildSafeArgs(meta, true);
     const m = meta && typeof meta === 'object' ? meta : null;
     const hq = mode === 'hq';
     const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
@@ -128,15 +173,15 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     const trc = HDR_X265_TRC[hdr] || 'arib-std-b67';
     const args = ['-i', INPUT_TOKEN, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
     args.push('-vf', 'zscale=matrixin=bt709:transferin=bt709:primariesin=bt709:rangein=tv:matrix=bt2020nc:transfer=' + trc + ':primaries=bt2020:range=tv' + hdrScaleTarget(m) + ',format=yuv420p10le');
-    const fps = fpsArg(m);
+    const fps = mode === 'safe' ? safeFpsArg(m) : fpsArg(m);
     if (fps) args.push('-r', fps);
-    const kbps = targetBitrateKbps(m, hq ? 'hq' : 'auto');
+    const kbps = mode === 'safe' ? safeBitrateKbps(m) : targetBitrateKbps(m, hq ? 'hq' : 'auto');
     args.push('-c:v', 'libx265', '-preset', 'ultrafast', '-tag:v', 'hvc1', '-pix_fmt', 'yuv420p10le');
     if (kbps > 0) args.push('-b:v', kbps + 'k');
     else args.push('-crf', String(DEFAULT_CRF));
     args.push('-color_primaries', 'bt2020', '-color_trc', trc, '-colorspace', 'bt2020nc', '-color_range', 'tv');
     args.push('-x265-params', 'log-level=error:pools=2:frame-threads=2:bframes=0:repeat-headers=1');
-    args.push('-c:a', 'aac', '-b:a', '128k', '-ac', '2');
+    args.push('-c:a', 'aac', '-b:a', (mode === 'safe' ? SAFE_AUDIO_KBPS + 'k' : '128k'), '-ac', '2');
     args.push('-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', '-y', OUTPUT_TOKEN);
     return args;
   }
@@ -280,11 +325,12 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         reject(new Error(UNAVAILABLE_MSG + ' ' + String((err && err.message) || err)));
         return;
       }
+      const runMode = modeOf(o.mode);
       const args = o.transcode
-        ? buildTranscodeArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto')
+        ? buildTranscodeArgs(o.meta || null, runMode)
         : (o.hdr && o.hdr !== 'off'
-          ? buildHdrArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto', String(o.hdr))
-          : buildArgs(o.meta || null, o.mode === 'hq' ? 'hq' : 'auto'));
+          ? buildHdrArgs(o.meta || null, runMode, String(o.hdr))
+          : buildArgs(o.meta || null, runMode));
       const id = 'r' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
       const ms = (typeof o.timeout === 'number' && o.timeout > 0) ? o.timeout
         : (o.hdr && o.hdr !== 'off' ? HDR_TIMEOUT_MS : TIMEOUT_MS);
@@ -341,6 +387,9 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   }
   function shouldUseHardware(opts) {
     const o = opts || {};
+    // TikTok-safe is defined by exact x264 args (level, GOP, bitrate); only
+    // FFmpeg produces them, so it never goes through WebCodecs.
+    if (modeOf(o.mode) === 'safe') return false;
     if (o.hdr && o.hdr !== 'off') return true;
     if (o.preferHardware === false) return false;
     const W = globalThis.MacengWebCodecs;
@@ -367,7 +416,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       if (!W || typeof W.encode !== 'function') return Promise.reject(new Error(UNAVAILABLE_MSG));
       return W.encode(bytes, {
         meta: o.meta || null,
-        mode: o.mode === 'hq' ? 'hq' : 'auto',
+        mode: modeOf(o.mode),
         hdr: hdrOn ? hdr : 'off',
         onProgress: o.onProgress,
         timeout: o.timeout

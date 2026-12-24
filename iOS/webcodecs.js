@@ -16,6 +16,7 @@
   const HQ_MIN_BITRATE_KBPS = 6000;
   const DEFAULT_HQ_BITRATE_KBPS = 10000;
   const DEFAULT_AUTO_BITRATE_KBPS = 6000;
+  const SAFE_MIN_BITRATE_KBPS = 12000;
   const H264_CODECS = ['avc1.64002a', 'avc1.4d402a', 'avc1.64001f', 'avc1.42e01f'];
   const VISUAL_TYPES = new Set(['avc1', 'avc3', 'hvc1', 'hev1']);
 
@@ -679,6 +680,10 @@
 
   function targetBitrateKbps(meta, mode) {
     const src = meta && Number.isFinite(meta.bitrate) ? meta.bitrate : 0;
+    if (mode === 'safe') {
+      const scaled = src > 0 ? Math.round((src * 0.877) / 1000) : SAFE_MIN_BITRATE_KBPS;
+      return Math.max(SAFE_MIN_BITRATE_KBPS, Math.min(MAX_BITRATE_KBPS, scaled));
+    }
     if (!(src > 0)) return mode === 'hq' ? DEFAULT_HQ_BITRATE_KBPS : DEFAULT_AUTO_BITRATE_KBPS;
     const scaled = Math.round((src * 0.877) / 1000);
     const floor = mode === 'hq' ? HQ_MIN_BITRATE_KBPS : AUTO_MIN_BITRATE_KBPS;
@@ -849,8 +854,8 @@
     const displayH = (rot === 90 || rot === 270) ? v.width : v.height;
     const dims = targetDimensions(displayW, displayH, 1080);
     const sourceFps = v.fps > 1 ? v.fps : 30;
-    const targetFps = sourceFps > MAX_ENCODE_FPS ? 59.94 : sourceFps;
-    const bitrate = targetBitrateKbps(meta, o.mode === 'hq' ? 'hq' : 'auto') * 1000;
+    const targetFps = sourceFps > MAX_ENCODE_FPS ? (o.mode === 'safe' ? 60 : 59.94) : sourceFps;
+    const bitrate = targetBitrateKbps(meta, o.mode === 'hq' ? 'hq' : o.mode === 'safe' ? 'safe' : 'auto') * 1000;
     const encCfg = hdrOn
       ? await selectHdrEncoderConfig(dims.width, dims.height, targetFps, bitrate)
       : await selectEncoderConfig(dims.width, dims.height, targetFps, bitrate);

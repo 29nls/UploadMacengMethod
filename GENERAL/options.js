@@ -13,9 +13,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       signToggleDesc: 'Append “ UploadMacengMethod @maceng.3gp” and a mention to publish captions. Off by default; when off no caption is changed and no account lookup is made.',
       signOn: 'On', signOff: 'Off',
       modeTitle: 'Encode mode',
-      modeDesc: 'FastStart patches the container only and re-encodes when that fails. HQ Encode always re-encodes first with the short edge capped at 1080 and source FPS and HDR tags kept, then patches.',
+      modeDesc: 'FastStart patches the container only and re-encodes when that fails. HQ Encode always re-encodes first with the short edge capped at 1080 and source FPS and HDR tags kept, then patches. TikTok-safe always re-encodes to the TikTok envelope: 1080p max, 60 fps CFR, H.264 High 4.2, 2 s GOP, 12-15 Mbps video, AAC 192 kbps.',
       modeAuto: 'FastStart (auto)',
       modeHq: 'HQ Encode',
+      modeSafe: 'TikTok-safe (1080p60)',
       hdrTitle: 'HDR conversion',
       hdrDesc: 'Off by default. Converts SDR video to 10-bit HDR: Rec.2100 HLG, HDR10+ SEI, or Dolby Vision Profile 8.4 (HLG) / 8.1 (HDR10). Uses hardware HEVC Main10 with WebGL2 when available; otherwise falls back to bundled FFmpeg.wasm libx265 10-bit (software, slower). Dolby Vision uses valid Profile 8 RPU metadata templates, not a Dolby-certified encoder. TikTok re-encodes uploads and may downgrade HDR to SDR after server processing; HLG is the most compatible mode. TikTok playback and screen brightness boost depend on TikTok and the device display.',
       hdrOff: 'Off (SDR)',
@@ -102,9 +103,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       signToggleDesc: 'Tambahkan “ UploadMacengMethod @maceng.3gp” dan mention ke caption saat publish. Default mati; saat mati caption tidak diubah dan tidak ada pencarian akun.',
       signOn: 'Aktif', signOff: 'Nonaktif',
       modeTitle: 'Mode encode',
-      modeDesc: 'FastStart hanya memindahkan container dan encode ulang saat gagal. HQ Encode selalu encode ulang dulu dengan sisi pendek maksimal 1080 serta FPS dan tag HDR sumber dipertahankan, lalu patch.',
+      modeDesc: 'FastStart hanya memindahkan container dan encode ulang saat gagal. HQ Encode selalu encode ulang dulu dengan sisi pendek maksimal 1080 serta FPS dan tag HDR sumber dipertahankan, lalu patch. TikTok-safe selalu encode ulang ke batas TikTok: maks 1080p, 60 fps CFR, H.264 High 4.2, GOP 2 detik, video 12-15 Mbps, AAC 192 kbps.',
       modeAuto: 'FastStart (otomatis)',
       modeHq: 'HQ Encode',
+      modeSafe: 'TikTok-safe (1080p60)',
       hdrTitle: 'Konversi HDR',
       hdrDesc: 'Default mati. Mengubah video SDR menjadi HDR 10-bit: Rec.2100 HLG, SEI HDR10+, atau Dolby Vision Profile 8.4 (HLG) / 8.1 (HDR10). Memakai HEVC Main10 hardware + WebGL2 bila tersedia; jika tidak, fallback ke libx265 10-bit di FFmpeg.wasm bawaan (software, lebih lambat). Dolby Vision memakai RPU Profile 8 valid dari template, bukan encoder tersertifikasi Dolby. TikTok melakukan encode ulang saat upload dan dapat menurunkan HDR menjadi SDR setelah diproses server; HLG adalah mode paling kompatibel. Pemutaran HDR dan boost kecerahan layar bergantung pada TikTok dan layar perangkat.',
       hdrOff: 'Mati (SDR)',
@@ -187,6 +189,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   let enabled = true;
   let sign = false;
   let mode = 'auto';
+  const normMode = (v) => (v === 'hq' ? 'hq' : v === 'safe' ? 'safe' : 'auto');
   let hdr = 'off';
   let normalizeOn = false;
   let desktopOn = false;
@@ -244,6 +247,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     set('modeDesc', t.modeDesc);
     set('modeAuto', t.modeAuto);
     set('modeHq', t.modeHq);
+    set('modeSafe', t.modeSafe);
     const ms = $('modeSelect');
     if (ms) ms.value = mode;
     set('hdrTitle', t.hdrTitle);
@@ -362,7 +366,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     lang = r.macengLang || lang;
     enabled = r.macengPatcher !== false;
     sign = !!r.macengSign;
-    mode = r.macengMode === 'hq' ? 'hq' : 'auto';
+    mode = normMode(r.macengMode);
     hdr = ['hlg', 'hdr10plus', 'dv84', 'dv81'].includes(r.macengHdr) ? r.macengHdr : 'off';
     normalizeOn = !!r.macengNormalize;
     desktopOn = !!r.macengDesktop;
@@ -384,7 +388,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   $('signToggleBtn').onclick = () => { sign = !sign; store.set({ macengSign: sign }); render(); };
   const modeSelect = $('modeSelect');
   if (modeSelect) modeSelect.onchange = () => {
-    mode = modeSelect.value === 'hq' ? 'hq' : 'auto';
+    mode = normMode(modeSelect.value);
     store.set({ macengMode: mode });
     render();
   };
@@ -578,7 +582,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       if (changes.macengLang && changes.macengLang.newValue) { lang = changes.macengLang.newValue; dirty = true; }
       if (changes.macengPatcher) { enabled = changes.macengPatcher.newValue !== false; dirty = true; }
       if (changes.macengSign) { sign = !!changes.macengSign.newValue; dirty = true; }
-      if (changes.macengMode) { mode = changes.macengMode.newValue === 'hq' ? 'hq' : 'auto'; dirty = true; }
+      if (changes.macengMode) { mode = normMode(changes.macengMode.newValue); dirty = true; }
       if (changes.macengHdr) { hdr = ['hlg', 'hdr10plus', 'dv84', 'dv81'].includes(changes.macengHdr.newValue) ? changes.macengHdr.newValue : 'off'; dirty = true; }
       if (changes.macengNormalize) { normalizeOn = !!changes.macengNormalize.newValue; dirty = true; }
       if (changes.macengDesktop) {
