@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UploadMacengMethod Local",
-  "version": "1.16.0",
+  "version": "1.16.1",
   "description": "Patch MP4 faststart, caption, dan konversi HDR (HLG, HDR10+, DV) untuk TikTok Studio. Lokal di browser, server opsional.",
   "minimum_chrome_version": "111",
   "action": {

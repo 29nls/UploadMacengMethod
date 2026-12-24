@@ -414,7 +414,7 @@ function fileList(files) {
 // ---------------------------------------------------------------------------
 // sandbox
 // ---------------------------------------------------------------------------
-function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, serverUrl, server, container } = {}) {
+function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, serverUrl, server, container, touch = false } = {}) {
   doc = new Doc();
   win = new ElementNode('#window');
   const changedListeners = [];
@@ -422,7 +422,9 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, 
   const sandbox = {
     window: win,
     document: doc,
-    navigator: { language: lang === 'id' ? 'id-ID' : 'en-US' },
+    navigator: touch
+      ? { language: lang === 'id' ? 'id-ID' : 'en-US', maxTouchPoints: 5, userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36' }
+      : { language: lang === 'id' ? 'id-ID' : 'en-US', maxTouchPoints: 0, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36' },
     location: { origin: 'https://www.tiktok.com', href: 'https://www.tiktok.com/tiktokstudio/upload' },
     chrome: {
       storage: {
@@ -662,6 +664,31 @@ async function run() {
     await settle(3);
     record('1-pointerdown-button', 'input opens when native button needs pointerdown',
       opened === 'input', 'handle=' + opened);
+  }
+  {
+    // Touch devices get a narrow accept (MP4/MOV) so the OS chooser opens the
+    // gallery, and a lingering `capture` attribute is dropped so it never
+    // jumps straight to the camera. Desktop keeps the wide list.
+    load({ touch: true });
+    const fx = uploadPage({ text: 'Select video' });
+    fx.input.setAttribute('capture', '');
+    await decorateWait();
+    overlay().click();
+    await settle(2);
+    record('1-touch-accept', 'touch device narrows accept and drops capture',
+      fx.input.accept === '.mp4,.m4v,.mov,video/mp4,video/quicktime' && !fx.input.hasAttribute('capture'),
+      'accept=' + fx.input.accept + ' capture=' + fx.input.hasAttribute('capture'));
+  }
+  {
+    load({ touch: false });
+    const fx = uploadPage({ text: 'Select video' });
+    fx.input.setAttribute('capture', '');
+    await decorateWait();
+    overlay().click();
+    await settle(2);
+    record('1-desktop-accept', 'desktop keeps the wide accept and capture untouched',
+      /mkv/.test(fx.input.accept) && fx.input.hasAttribute('capture'),
+      'accept=' + fx.input.accept + ' capture=' + fx.input.hasAttribute('capture'));
   }
 
   // ---- 2. delivery -------------------------------------------------------

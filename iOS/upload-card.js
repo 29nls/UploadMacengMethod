@@ -69,17 +69,34 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   }
 
   const VIDEO_ACCEPT = 'video/*,.mp4,.m4v,.mov,.mkv,.avi,.flv,.wmv,.mpeg,.mpg';
+  // Mobile pickers read a broad video/* list as "media" and some Android builds
+  // jump straight to the camera when `capture` is present. Narrow to MP4/MOV and
+  // drop capture there so the chooser lands on the gallery.
+  const MOBILE_ACCEPT = '.mp4,.m4v,.mov,video/mp4,video/quicktime';
+  const isTouchDevice = () => {
+    try {
+      if (navigator.maxTouchPoints > 1) return true;
+      return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    } catch (_) { return false; }
+  };
   const isVideoInput = (el) => el && el.tagName === 'INPUT' && el.type === 'file' && !el.disabled &&
     (!el.accept || /video|mp4|mov|mkv|avi|flv|wmv|mpeg|mpg/i.test(el.accept));
   // TikTok's own accept list may hide MKV/AVI/FLV from the OS picker; widen it
   // for the input we drive and restore the original once the dialog closes.
   function relaxAccept(input) {
     if (!input || !input.accept) return;
-    if (/\.avi\b/i.test(input.accept)) return;
+    const touch = isTouchDevice();
+    const next = touch ? MOBILE_ACCEPT : VIDEO_ACCEPT;
+    if (input.accept === next && !input.capture) return;
     const original = input.accept;
-    input.accept = VIDEO_ACCEPT;
+    const hadCapture = input.hasAttribute('capture');
+    input.accept = next;
+    // Only touch: a lingering capture attribute forces the camera on Android.
+    const droppedCapture = touch && hadCapture;
+    if (droppedCapture) input.removeAttribute('capture');
     const restore = () => {
-      try { if (input.accept === VIDEO_ACCEPT) input.accept = original; } catch (_) {}
+      try { if (input.accept === next) input.accept = original; } catch (_) {}
+      try { if (droppedCapture && !input.hasAttribute('capture')) input.setAttribute('capture', ''); } catch (_) {}
       input.removeEventListener('change', restore);
       input.removeEventListener('cancel', restore);
     };

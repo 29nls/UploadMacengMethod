@@ -405,6 +405,14 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 - Versi manifest dan footer: v1.15.3.
 
 
+v1.16.1 - Picker mobile diarahkan ke galeri
+------------------------------------------------
+
+- Di perangkat sentuh, `accept` dipersempit ke MP4/MOV (`mp4, m4v, mov, video/mp4, video/quicktime`) dan atribut `capture` dilepas sementara, supaya pemilih file Android/iOS membuka galeri alih-alih kamera. Desktop tetap memakai daftar format lengkap.
+- Atribut `accept` dan `capture` dipulihkan seperti semula setelah dialog ditutup.
+- Dua kasus uji baru di `tools/test-upload-card.mjs` (touch dan desktop), 53/53 lulus.
+
+
 v1.16.0 - Upload TUS resumable, progres 4 tahap, dan heartbeat
 ------------------------------------------------
 
