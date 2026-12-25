@@ -14,7 +14,14 @@ import {
 } from './core.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const VERSION = '1.15.0';
+// One version source for the server: server/package.json (bump it with the extension release).
+const VERSION = (() => {
+  try {
+    return JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'package.json'), 'utf8')).version || '0.0.0';
+  } catch (_) {
+    return '0.0.0';
+  }
+})();
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 8787);
 const MAX_MB = Math.round(MAX_BYTES / 1024 / 1024);

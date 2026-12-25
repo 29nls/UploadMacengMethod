@@ -414,7 +414,7 @@ function fileList(files) {
 // ---------------------------------------------------------------------------
 // sandbox
 // ---------------------------------------------------------------------------
-function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, serverUrl, server, container, touch = false, ua, maxTouchPoints, uaMobile } = {}) {
+function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, hdr: hdrSetting = 'off', serverUrl, server, container, touch = false, ua, maxTouchPoints, uaMobile } = {}) {
   doc = new Doc();
   win = new ElementNode('#window');
   const changedListeners = [];
@@ -433,7 +433,7 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, 
     location: { origin: 'https://www.tiktok.com', href: 'https://www.tiktok.com/tiktokstudio/upload' },
     chrome: {
       storage: {
-        local: { get: (_d, cb) => setTimeout(() => cb({ macengLang: lang, macengPatcher: true, macengMode: mode || 'auto', ...(serverUrl ? { macengServerUrl: serverUrl } : {}) }), 0) },
+        local: { get: (_d, cb) => setTimeout(() => cb({ macengLang: lang, macengPatcher: true, macengMode: mode || 'auto', macengHdr: hdrSetting, ...(serverUrl ? { macengServerUrl: serverUrl } : {}) }), 0) },
         onChanged: { addListener: (fn) => changedListeners.push(fn) },
       },
       runtime: {
@@ -1436,9 +1436,12 @@ async function run() {
         patcher: (bytes) => ({ bytes: new Uint8Array([1, ...bytes.slice(1)]) }),
         reencode: R,
       },
-      ({ patchCalls, runCalls, seen, state, delivered }) =>
-        patchCalls === 1 && runCalls === 1 && seen.length === 2
-        && delivered.length === 1 && delivered[0].firstByte === 1 && state === 'done');
+      ({ patchCalls, runCalls, seen, state, delivered }) => {
+        const toastEl = doc.querySelector('.maceng-toast');
+        return patchCalls === 1 && runCalls === 1 && seen.length === 2
+          && delivered.length === 1 && delivered[0].firstByte === 1 && state === 'done'
+          && !!toastEl && /FastStart/i.test(toastEl.textContent);
+      });
   }
   {
     // HQ mode fails closed when both re-encode and FastStart fail
@@ -1477,18 +1480,18 @@ async function run() {
       });
   }
   {
-    // TikTok-safe falls back to FastStart when the encoder fails
+    // TikTok-safe fails closed when the encoder fails
     const R = stubReencode(() => { throw new Error('Encode ulang gagal. Re-encode failed.'); });
-    await fallbackCase('6-mode-safe-fallback-patch',
-      'TikTok-safe mode falls back to FastStart patch when re-encode fails',
+    await fallbackCase('6-mode-safe-fails-closed',
+      'TikTok-safe mode fails closed when re-encode fails (nothing delivered)',
       {
         mode: 'safe',
         patcher: (bytes) => ({ bytes: new Uint8Array([1, ...bytes.slice(1)]) }),
         reencode: R,
       },
-      ({ patchCalls, runCalls, seen, state, delivered }) =>
-        patchCalls === 1 && runCalls === 1 && seen.length === 2
-        && delivered.length === 1 && delivered[0].firstByte === 1 && state === 'done');
+      ({ patchCalls, runCalls, seen, state, held }) =>
+        patchCalls === 0 && runCalls === 1 && seen.length === 0
+        && held.length === 0 && state === 'failed');
   }
   {
     // TikTok-safe passes the mode to the non-MP4 transcode path too
@@ -1516,9 +1519,39 @@ async function run() {
     await settle(80);
     const card = doc.querySelector('.maceng-card');
     record('6-mode-safe-transcode',
-      'TikTok-safe passes mode safe to the container transcode path',
-      card && card.dataset.state === 'done' && !!tOpts && tOpts.mode === 'safe',
-      'state=' + (card && card.dataset.state) + ' mode=' + (tOpts && tOpts.mode));
+      'TikTok-safe passes mode safe and hdr off to the container transcode path',
+      card && card.dataset.state === 'done' && !!tOpts && tOpts.mode === 'safe' && tOpts.hdr === 'off',
+      'state=' + (card && card.dataset.state) + ' mode=' + (tOpts && tOpts.mode) + ' hdr=' + (tOpts && tOpts.hdr));
+  }
+  {
+    // HDR conversion on a non-MP4 container: the HDR mode reaches transcode
+    let hOpts = null;
+    const R = {
+      available: () => true,
+      tooLarge: () => false,
+      tooBigDims: () => false,
+      transcode: async (bytes, opts) => {
+        hOpts = opts;
+        const out = new Uint8Array(bytes.length).fill(0x11);
+        out[0] = 9;
+        return out;
+      },
+    };
+    load({ container: 'MKV', mode: 'auto', hdr: 'hlg', reencode: R, patcher: (bytes) => ({ bytes }) });
+    const fx = uploadPage({ text: 'Select video' });
+    await decorateWait();
+    fx.input.pickHandler = () => {
+      fx.input.files = [new FakeFile([new Uint8Array(32).fill(0x00)], 'clip.mkv', { type: 'video/x-matroska' })];
+      dispatch(fx.input, new FakeEvent('input', { bubbles: true }));
+      dispatch(fx.input, new FakeEvent('change', { bubbles: true }));
+    };
+    overlay().click();
+    await settle(80);
+    const card = doc.querySelector('.maceng-card');
+    record('6-mode-hdr-transcode',
+      'HDR mode is passed to the container transcode path instead of being silently dropped',
+      card && card.dataset.state === 'done' && !!hOpts && hOpts.hdr === 'hlg' && hOpts.sourceExt === '.mkv',
+      'state=' + (card && card.dataset.state) + ' hdr=' + (hOpts && hOpts.hdr) + ' ext=' + (hOpts && hOpts.sourceExt));
   }
 
   // ---- 6b. non-MP4 containers (AVI/FLV/WMV/MPEG) -----------------------

@@ -73,6 +73,9 @@ try {
   check('health', health.status === 200 && hj.ok === true && hj.features.patch === true && hj.features.reencode === true
       && Array.isArray(hj.formats) && hj.formats.includes('mkv'),
     `status=${health.status} features=${JSON.stringify(hj.features)} formats=${JSON.stringify(hj.formats)}`);
+  const pkgVersion = JSON.parse(readFileSync(path.join(ROOT, 'server', 'package.json'), 'utf8')).version;
+  check('health-version', hj.version === pkgVersion && hj.version !== '0.0.0',
+    `health=${hj.version} package=${pkgVersion}`);
 
   check('mkv-detect', Core.isMatroska(mkvInput, '') === true && Core.isMatroska(input, 'test.mkv') === true && Core.isMatroska(input, 'test.mp4') === false,
     `magic=${Core.isMatroska(mkvInput, '')}`);
@@ -165,6 +168,35 @@ try {
   const hlg = await processReq('auto', 'hlg', 'testtoken');
   check('hdr-hlg', hlg.res.status === 200 && hlg.engine === 'ffmpeg-hdr-hlg' && hlg.meta && hlg.meta.hdr === 'HLG' && hlg.meta.codec.startsWith('H.265 Main10'),
     `status=${hlg.res.status} engine=${hlg.engine} hdr=${hlg.meta && hlg.meta.hdr} codec=${hlg.meta && hlg.meta.codec}`);
+
+  // Mastering display colour volume SEI (payload type 137) must carry BT.2020
+  // primaries matching the zscale output, not BT.709.
+  function mdcvSei(bytes) {
+    const b = Buffer.from(bytes);
+    let found = -1;
+    for (let i = 0; i + 30 < b.length; i++) {
+      if (b[i] === 0x4e && b[i + 1] === 0x01 && b[i + 2] === 0x89) { found = i; break; }
+    }
+    if (found < 0) return null;
+    const raw = [];
+    for (let i = found + 2; i < Math.min(b.length, found + 80); i++) {
+      if (raw.length >= 2 && raw[raw.length - 1] === 0 && raw[raw.length - 2] === 0 && b[i] === 3) continue;
+      raw.push(b[i]);
+    }
+    let o = 2;
+    const u16 = () => { const v = (raw[o] << 8) | raw[o + 1]; o += 2; return v; };
+    const primaries = [[u16(), u16()], [u16(), u16()], [u16(), u16()]];
+    const white = [u16(), u16()];
+    return { primaries, white };
+  }
+  const hlgSei = mdcvSei(hlg.buf);
+  check('hdr-hlg-mastering-bt2020',
+    !!hlgSei
+      && hlgSei.primaries[0][0] === 8500 && hlgSei.primaries[0][1] === 39850
+      && hlgSei.primaries[1][0] === 6550 && hlgSei.primaries[1][1] === 2300
+      && hlgSei.primaries[2][0] === 35400 && hlgSei.primaries[2][1] === 14600
+      && hlgSei.white[0] === 15635 && hlgSei.white[1] === 16450,
+    JSON.stringify(hlgSei));
 
   const dv = await processReq('auto', 'dv81', 'testtoken');
   check('hdr-dv81', dv.res.status === 200 && dv.engine === 'ffmpeg-hdr-dv81' && dv.meta && dv.meta.hdr === 'Dolby Vision',

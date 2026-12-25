@@ -157,7 +157,7 @@ function x265Args(meta, mode, output, encodeMode) {
   const transfer = hdrTransfer(mode);
   const params = [
     'aud=1', 'bframes=0', 'log-level=error', 'colorprim=bt2020', `transfer=${transfer}`, 'colormatrix=bt2020nc', 'range=limited',
-    'master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)',
+    'master-display=G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)L(10000000,1)',
     'max-cll=1000,400',
   ];
   const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', meta.__input,

@@ -15,12 +15,12 @@ node tools/test-webcodecs.mjs
 node tools/test-hdr.mjs
 node tools/test-server.mjs
 ```
-`--built` on test-patcher is skipped now because the patcher is server-only and excluded from `GENERAL/`/`iOS/`; use `test-server.mjs` for the processing pipeline. Server setup and VPS migration: [`server/README.md`](server/README.md). Note: the upload-card suite's page observer sits on the input target, so it observes both the pick and the delivered pair; suppression below the target (window-capture `stopPropagation`) is proven by the `2-deliver` / `3-throws` / `3-two-inputs` cases, which the `claim()`-no-op mutant flips.
+`node tools/test-patcher.mjs --built` runs the same suite against `GENERAL/patcher.js` (the patcher ships in both variants for local processing). Server setup and VPS migration: [`server/README.md`](server/README.md). Note: the upload-card suite's page observer sits on the input target, so it observes both the pick and the delivered pair; suppression below the target (window-capture `stopPropagation`) is proven by the `2-deliver` / `3-throws` / `3-two-inputs` cases, which the `claim()`-no-op mutant flips.
 
 # Harden with BLA (optional release step)
 Install `bla-agents` once (`npm install -g bla-agents@3.10.16`), then run `node tools/harden.mjs`.
 The script rebuilds `GENERAL/` and `iOS/` and applies BLA `bankrupt` hardening to every shipped JS file.
-HTML is excluded; BLA injects an inline script into HTML that MV3 CSP rejects. Server-only core and the ffmpeg vendor subtree are no longer copied into `GENERAL/`/`iOS/` by `build.mjs`, so the shipped client is small.
+HTML is excluded; BLA injects an inline script into HTML that MV3 CSP rejects. The browser-side core modules and the ffmpeg vendor subtree are copied into `GENERAL/`/`iOS/` by `build.mjs` so processing works 100% locally in the browser; the server in `server/` stays optional.
 The seed and settings live in `bla.config.json`; `.bla-hardened/` is scratch output and is ignored.
 Run `node tools/build.mjs` again to return to readable build output (and re-run `node tools/harden.mjs` after every rebuild).
 BLA raises reverse-engineering cost; it is not encryption at rest.

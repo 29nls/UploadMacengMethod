@@ -459,6 +459,33 @@ async function run() {
       'args=' + JSON.stringify(a.slice(0, 14)) + ' x265=' + x265p + ' remux=' + JSON.stringify(remuxed));
   }
   {
+    // Non-MP4 container with HDR on: transcode goes through the x265 + remux path,
+    // never through the WebCodecs MP4 demuxer and never dropping HDR to SDR.
+    let sent = null;
+    let remuxed = null;
+    let hwCalled = 0;
+    const t = setup({
+      hardware: {
+        isSupported: () => true, prefersHardware: () => true, probeHdr: async () => true,
+        encode: async () => { hwCalled++; return t.mkFtyp(48); },
+        remuxHdr: (bytes, hdr) => { remuxed = { len: bytes.length, hdr }; return bytes; },
+      },
+      host: (frame, msg) => {
+        if (msg.type !== 'run') return;
+        sent = msg;
+        t.fromHost(frame, { maceng: 'reencode', type: 'done', id: msg.id, output: t.mkFtyp(32) });
+      },
+    });
+    const out = await t.R.transcode(t.mkBuf(32), { hdr: 'hlg', mode: 'auto', sourceExt: '.mkv' });
+    const a = (sent && sent.args) || [];
+    record('25d-transcode-hdr',
+      hwCalled === 0 && !!sent && sent.sourceExt === '.mkv' && out.length === 32 && !!remuxed && remuxed.hdr === 'hlg'
+      && a.includes('libx265') && a.includes('yuv420p10le') && a.includes('hvc1')
+      && a.some((x) => x.includes('zscale=') && x.includes('arib-std-b67'))
+      && !a.some((x) => x.startsWith('scale=')),
+      'hw=' + hwCalled + ' args=' + JSON.stringify(a.slice(0, 14)) + ' remux=' + JSON.stringify(remuxed));
+  }
+  {
     // buildHdrArgs covers every HDR mode with the right transfer and 10-bit tag
     const t = setup();
     const has = (args, flag, val) => {

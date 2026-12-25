@@ -56,14 +56,15 @@ cloudflared tunnel --config ~/.cloudflared/upload-maceng.yml run upload-maceng
 
 ## API
 
-- `GET /health` → `{ ok, name, version, features: { patch, reencode, hdr, hdr10plus, dolbyVision }, formats: ["mp4", "mov", "mkv"], limits, authRequired }`
+- `GET /health` → `{ ok, name, version, features: { patch, reencode, hdr, hdr10plus, dolbyVision }, formats: ["mp4", "mov", "mkv", "avi", "flv", "wmv", "mpeg", "ts"], tus: true, limits, authRequired }`
 - CORS diizinkan untuk `*.tiktok.com`, `chrome-extension://*`, `http://localhost`, `http://127.0.0.1`, `https://upload.maceng.my.id`, dan daftar `MACENG_ALLOWED_ORIGINS`; origin lain ditolak 403 tanpa `Access-Control-Allow-Origin`.
-- `POST /api/process?mode=auto|hq&hdr=off|hlg|hdr10plus|dv84|dv81&name=video.mp4`
-  - Body: bytes video MP4, MOV, atau MKV (raw, `Content-Type: application/octet-stream` atau tipe video terkait); hasil selalu `video/mp4`
+- `POST /api/process?mode=auto|hq|safe&hdr=off|hlg|hdr10plus|dv84|dv81&name=video.mp4`
+  - Body: bytes video MP4, MOV, MKV, AVI, FLV, WMV, MPEG, atau TS (raw, `Content-Type: application/octet-stream` atau tipe video terkait); hasil selalu `video/mp4`
   - MKV/Matroska: mode `auto` me-remux ke MP4 faststart tanpa encode ulang video (audio jadi AAC) lalu patch; fallback ke encode ulang H.264 jika remux gagal. Mode `hq` dan HDR memproses MKV langsung dengan FFmpeg. Engine hasil: `ffmpeg-mkv`, `ffmpeg-mkv-hq`, `ffmpeg-mkv-hdr-*`, atau `ffmpeg-mkv-auto` saat fallback.
   - Header opsional: `Authorization: Bearer <token>`
   - Respons sukses: `video/mp4` + `X-Maceng-Meta` (base64url JSON metadata), `X-Maceng-Engine`, `X-Maceng-Mode`, `X-Maceng-Hdr`, `X-Maceng-Version`
   - Error: JSON `{ ok:false, error }` dengan status 400/401/413/500
+- Upload resumable TUS 1.0: `POST /api/tus` (`Upload-Length`, `Upload-Metadata`), `PATCH /api/tus/:id` (`Upload-Offset`), `HEAD /api/tus/:id`, `POST /api/tus/:id/finish`.
 
 Semua pemrosesan berjalan sinkron di satu request; tidak ada upload ke pihak ketiga dan tidak ada penyimpanan file setelah respons (file sementara dihapus).
 

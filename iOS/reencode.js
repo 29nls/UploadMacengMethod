@@ -331,10 +331,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         return;
       }
       const runMode = modeOf(o.mode);
-      const args = o.transcode
-        ? buildTranscodeArgs(o.meta || null, runMode)
-        : (o.hdr && o.hdr !== 'off'
-          ? buildHdrArgs(o.meta || null, runMode, String(o.hdr))
+      const hdrOn = !!(o.hdr && o.hdr !== 'off');
+      const args = hdrOn
+        ? buildHdrArgs(o.meta || null, runMode, String(o.hdr))
+        : (o.transcode
+          ? buildTranscodeArgs(o.meta || null, runMode)
           : buildArgs(o.meta || null, runMode));
       const id = 'r' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
       const ms = (typeof o.timeout === 'number' && o.timeout > 0) ? o.timeout
@@ -437,7 +438,9 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       return Promise.resolve().then(async () => {
         if (!bytes || !bytes.byteLength) throw new Error('Input kosong. Empty input.');
         if (bytes.byteLength > MAX_BYTES) throw new Error(TOO_LARGE_MSG);
-        if (await hdrHardwareReady()) {
+        // Non-MP4 sources (transcode) cannot be demuxed by the WebCodecs MP4 reader;
+        // they go straight to the FFmpeg.wasm libx265 path, then the HDR remux.
+        if (!o.transcode && await hdrHardwareReady()) {
           try { return checkOutput(await runHardware()); } catch (_) {}
         }
         return checkOutput(await runFfmpegHdr());
@@ -457,6 +460,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   // the source resolution is kept when it fits the encoder profile.
   function transcode(bytes, opts) {
     const o = opts || {};
+    if (o.hdr && o.hdr !== 'off') return run(bytes, Object.assign({}, o, { transcode: true }));
     return runFfmpeg(bytes, Object.assign({}, o, { transcode: true, hdr: 'off' }));
   }
 

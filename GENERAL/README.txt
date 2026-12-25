@@ -5,7 +5,7 @@ Install:
 2. Open chrome://extensions (or edge://extensions) and enable Developer mode.
 3. Click Load unpacked and select the extracted folder.
 
-Fitur saat ini (v1.16.3): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
+Fitur saat ini (v1.16.4): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
 re-encode lokal FFmpeg.wasm dengan tiga mode: FastStart otomatis (patch dulu, encode ulang bila perlu), HQ Encode
 (sisi pendek maksimal 1080, FPS dan tag HDR sumber dipertahankan, bitrate target dari sumber), dan TikTok-safe
 (1080p60 CFR, H.264 High 4.2, GOP 2 detik, 12-15 Mbps, AAC 192 kbps), analisis atom/metadata di TikTok Studio, dan
@@ -399,6 +399,17 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 
 
 
+
+v1.16.4 - Perbaikan versi server, metadata HDR, dan fallback mode encode
+------------------------------------------------
+
+- Server: versi dibaca dari server/package.json (1.16.4); /health dan header X-Maceng-Version tidak lagi basi di 1.15.0.
+- Server: metadata master-display x265 memakai primaries BT.2020, sama dengan zscale dan box mdcv (bukan BT.709).
+- Konversi HDR kini juga berlaku untuk container non-MP4 (MKV/AVI/FLV/WMV/MPEG/TS) di jalur lokal, tidak lagi diabaikan diam-diam.
+- Mode TikTok-safe dan konversi HDR gagal tertutup: bila encode ulang gagal, video tidak dikirim. Mode HQ tetap memakai FastStart patch disertai peringatan di kartu.
+- README ditulis ulang untuk pemula; dokumentasi BUILD dan server disesuaikan.
+- Test baru: health-version, hdr-hlg-mastering-bt2020, 25d-transcode-hdr, 6-mode-hdr-transcode, 6-mode-safe-fails-closed. Hasil: test-upload-card 60/60, test-reencode 38/38, test-server 34 checks.
+- Versi manifest dan footer: v1.16.4.
 
 v1.16.3 - Mode TikTok-safe (1080p60 CFR)
 ------------------------------------------------

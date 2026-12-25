@@ -59,7 +59,7 @@ if (/\{\{[A-Z0-9_]+\}\}/.test(html)) throw new Error('Unresolved site token');
 
  writeFileSync(path.join(OUT, 'index.html'), html);
 
-// Update feed read by the extension's update check (update.js / update-worker.js).
+// Update feed read by the extension's update check (update.js).
 const sizeOf = (zipName) => statSync(path.join(DOWNLOADS, zipName)).size;
 writeFileSync(
   path.join(OUT, 'version.json'),

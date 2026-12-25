@@ -12,7 +12,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           analysis: 'Analysis', atoms: 'Atoms', metadata: 'Metadata', warnings: 'Warnings',
           none: 'None', more: '+{n} more', tagImage: 'image', moovChildren: 'moov boxes',
           wFragmented: 'Fragmented MP4', wMultiMdat: 'Multiple mdat', wNoAudio: 'No audio track',
-          wHdr: 'HDR', wResHigh: 'Above 4K', wResOver1080: 'Above 1080p', wFpsHigh: 'High FPS', wFpsTip: 'TikTok caps at 60 fps', wSizeLarge: 'Large file' },
+          wHdr: 'HDR', wResHigh: 'Above 4K', wResOver1080: 'Above 1080p', wFpsHigh: 'High FPS', wFpsTip: 'TikTok caps at 60 fps', wSizeLarge: 'Large file',
+          hqFallback: 'HQ encode failed; using FastStart patch for the original file.' },
     id: { prompt: 'Letakkan video di sini', pick: 'Pilih Video', change: 'Ganti Video',
           ready: 'Siap', reading: 'Membaca…', analyzing: 'Analisis…', patching: 'Patch…', reencoding: 'Encode ulang…', preparing: 'Menyiapkan…', uploading: 'Mengunggah…', processing: 'Memproses…', downloading: 'Menyelesaikan…', done: 'Selesai', failed: 'Gagal',
           res: 'Resolusi', fps: 'FPS', size: 'Ukuran', bitrate: 'Bitrate', codec: 'Codec',
@@ -20,7 +21,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           analysis: 'Analisis', atoms: 'Atom', metadata: 'Metadata', warnings: 'Peringatan',
           none: 'Tidak ada', more: '+{n} lainnya', tagImage: 'gambar', moovChildren: 'box moov',
           wFragmented: 'MP4 terfragmentasi', wMultiMdat: 'mdat lebih dari satu', wNoAudio: 'Tanpa trek audio',
-          wHdr: 'HDR', wResHigh: 'Di atas 4K', wResOver1080: 'Di atas 1080p', wFpsHigh: 'FPS tinggi', wFpsTip: 'TikTok maks 60 fps', wSizeLarge: 'File besar' }
+          wHdr: 'HDR', wResHigh: 'Di atas 4K', wResOver1080: 'Di atas 1080p', wFpsHigh: 'FPS tinggi', wFpsTip: 'TikTok maks 60 fps', wSizeLarge: 'File besar',
+          hqFallback: 'Encode HQ gagal; memakai FastStart patch untuk file asli.' }
   };
   let lang = /^id/i.test(navigator.language || '') ? 'id' : 'en';
   let enabled = true, mode = 'auto', hdr = 'off', busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
@@ -568,7 +570,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     paint(card, 0);
     setState(card, 'reading');
 
-    let out = null, note = '', meta = null;
+    let out = null, note = '', meta = null, warn = '';
     try {
       // Reject empty/oversized files before anything is read or allocated.
       if (!file.size) throw new Error(EMPTY_MSG);
@@ -615,6 +617,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           setState(card, 'reencoding');
           const encoded = await R.transcode(bytes, {
             mode: normMode(mode),
+            hdr: !hdr || hdr === 'off' ? 'off' : hdr,
             sourceExt: '.' + srcContainer.toLowerCase(),
             meta: null,
             onProgress: (p) => {
@@ -650,12 +653,15 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           try {
             res = await reencodeFallback(bytes, card, meta, null, normMode(mode), hdrOff ? 'off' : hdr);
           } catch (hqErr) {
-            if (!hdrOff) throw hqErr;
+            // HDR and TikTok-safe promise a specific output profile, so a failed
+            // re-encode fails closed instead of delivering the original file.
+            if (!hdrOff || mode === 'safe') throw hqErr;
             setState(card, 'patching');
             try {
               res = globalThis.MacengMp4Patcher.processAndReport(bytes);
               paint(card, STAGE.patchDone);
               paint(card, STAGE.verifyDone);
+              warn = S('hqFallback');
             } catch (_) {
               throw hqErr;
             }
@@ -693,6 +699,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     if (note) { paint(card, 0); }
     setState(card, note ? 'failed' : 'done');
     if (note) toast(S('failed') + ' - ' + note);
+    else if (warn) toast(warn);
     busy = false;
     if (card) {
       card.classList.remove('busy');
