@@ -48,6 +48,8 @@
           <option value="auto" id="modeAuto"></option>
           <option value="hq" id="modeHq"></option>
           <option value="safe" id="modeSafe"></option>
+          <option value="safe2k" id="modeSafe2k"></option>
+          <option value="safe4k" id="modeSafe4k"></option>
         </select>
       </div>
       <div class="option-row">
@@ -152,6 +154,30 @@
         </div>
         <p class="tg-help" id="tgHelp"></p>
         <p class="tg-status" id="tgStatus" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="options-section" aria-labelledby="qualityLabel">
+    <div class="section-label"><span id="qualityLabel"></span><i></i></div>
+    <div class="card">
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="qualityTitle"></div>
+          <div class="option-desc" id="qualityDesc"></div>
+        </div>
+      </div>
+      <div class="tg-form">
+        <label class="tg-field">
+          <span id="qualityUrlLabel"></span>
+          <input id="qualityUrl" class="tg-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://www.tiktok.com/@user/video/...">
+        </label>
+        <div class="tg-actions">
+          <button id="qualityCheckBtn" class="action" type="button"><span id="qualityCheckText"></span></button>
+        </div>
+        <p class="tg-help" id="qualityLast"></p>
+        <p class="tg-status" id="qualityStatus" role="status" aria-live="polite"></p>
+        <ul class="quality-list" id="qualityResult"></ul>
       </div>
     </div>
   </section>
@@ -265,6 +291,7 @@
   <footer class="foot"><span>MACENG</span><i></i><span>{{FOOTER_VERSION}}</span><i></i><span>Local video</span></footer>
 </main>
 <script src="desktop-rule.js"></script>
+<script src="quality.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

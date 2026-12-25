@@ -342,6 +342,35 @@ async function run() {
     record('20e-args-safe-unknown-meta',
       has(safeUnknown, '-r', '60/1') && has(safeUnknown, '-b:v', '12000k') && has(safeUnknown, '-g', '120'),
       'args=' + JSON.stringify(safeUnknown));
+    const safeFilter = safe.find((x) => x.startsWith('scale=')) || '';
+    record('20g-safe-scale-interpolated',
+      safeFilter.includes('1080') && !safeFilter.includes('${'),
+      'filter=' + safeFilter.slice(0, 60));
+    const safe2k = t.R.buildArgs({ w: 2160, h: 3840, fps: 120, fpsNum: 120, fpsDen: 1, bitrate: 50000000, hdrMode: 'sdr' }, 'safe2k');
+    const f2k = safe2k.find((x) => x.startsWith('scale=')) || '';
+    record('20h-args-safe2k',
+      has(safe2k, '-level', '5.1') && has(safe2k, '-r', '60/1') && has(safe2k, '-b:v', '26000k')
+      && has(safe2k, '-g', '120') && has(safe2k, '-b:a', '192k')
+      && f2k.includes('1440') && !f2k.includes('${'),
+      'args=' + JSON.stringify(safe2k.slice(0, 14)));
+    const safe4k = t.R.buildArgs({ w: 2160, h: 3840, fps: 60, fpsNum: 60, fpsDen: 1, bitrate: 100000000, hdrMode: 'sdr' }, 'safe4k');
+    const safe4kMid = t.R.buildArgs({ w: 2160, h: 3840, fps: 60, fpsNum: 60, fpsDen: 1, bitrate: 10000000, hdrMode: 'sdr' }, 'safe4k');
+    record('20i2-safe4k-bitrate-window',
+      has(safe4kMid, '-b:v', '40000k') && has(safe4k, '-b:v', '52000k'),
+      'floor=' + (safe4kMid[safe4kMid.indexOf('-b:v') + 1] || '') + ' cap=' + (safe4k[safe4k.indexOf('-b:v') + 1] || ''));
+    const f4k = safe4k.find((x) => x.startsWith('scale=')) || '';
+    record('20i-args-safe4k',
+      has(safe4k, '-level', '5.2') && has(safe4k, '-r', '60/1') && has(safe4k, '-b:v', '52000k')
+      && has(safe4k, '-g', '120') && has(safe4k, '-b:a', '192k')
+      && f4k.includes('2160') && !f4k.includes('${'),
+      'args=' + JSON.stringify(safe4k.slice(0, 14)));
+    record('20j-safe-profiles',
+      t.R.isSafeMode('safe') && t.R.isSafeMode('safe2k') && t.R.isSafeMode('safe4k') && !t.R.isSafeMode('hq')
+      && t.R.SAFE_PROFILES.safe.shortEdge === 1080 && t.R.SAFE_PROFILES.safe2k.shortEdge === 1440
+      && t.R.SAFE_PROFILES.safe4k.shortEdge === 2160
+      && t.R.shouldUseHardware({ mode: 'safe2k', preferHardware: true }) === false
+      && t.R.shouldUseHardware({ mode: 'safe4k', preferHardware: true }) === false,
+      JSON.stringify(t.R.SAFE_PROFILES));
   }
   {
     const t = setup();

@@ -48,6 +48,8 @@
           <option value="auto" id="modeAuto"></option>
           <option value="hq" id="modeHq"></option>
           <option value="safe" id="modeSafe"></option>
+          <option value="safe2k" id="modeSafe2k"></option>
+          <option value="safe4k" id="modeSafe4k"></option>
         </select>
       </div>
       <div class="option-row">
@@ -156,6 +158,30 @@
     </div>
   </section>
 
+  <section class="options-section" aria-labelledby="qualityLabel">
+    <div class="section-label"><span id="qualityLabel"></span><i></i></div>
+    <div class="card">
+      <div class="option-row">
+        <div class="option-text">
+          <div class="option-title" id="qualityTitle"></div>
+          <div class="option-desc" id="qualityDesc"></div>
+        </div>
+      </div>
+      <div class="tg-form">
+        <label class="tg-field">
+          <span id="qualityUrlLabel"></span>
+          <input id="qualityUrl" class="tg-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://www.tiktok.com/@user/video/...">
+        </label>
+        <div class="tg-actions">
+          <button id="qualityCheckBtn" class="action" type="button"><span id="qualityCheckText"></span></button>
+        </div>
+        <p class="tg-help" id="qualityLast"></p>
+        <p class="tg-status" id="qualityStatus" role="status" aria-live="polite"></p>
+        <ul class="quality-list" id="qualityResult"></ul>
+      </div>
+    </div>
+  </section>
+
   <section class="options-section" aria-labelledby="updateLabel">
     <div class="section-label"><span id="updateLabel"></span><i></i></div>
     <div class="card">
@@ -180,7 +206,7 @@
         <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 18.5V7L12 13.5 19.5 7v11.5"/></svg></div>
         <div>
           <div class="about-name">UploadMacengMethod</div>
-          <div class="about-meta"><span id="versionText">v1.16.4</span> · <span>MACENG</span></div>
+          <div class="about-meta"><span id="versionText">v1.16.5</span> · <span>MACENG</span></div>
         </div>
       </div>
       <p class="about-desc" id="aboutDesc"></p>
@@ -262,9 +288,10 @@
 
   <p class="about-desc" id="disclaimer"></p>
   <p class="credits" id="credits"></p>
-  <footer class="foot"><span>MACENG</span><i></i><span>v1.16.4</span><i></i><span>Local video</span></footer>
+  <footer class="foot"><span>MACENG</span><i></i><span>v1.16.5</span><i></i><span>Local video</span></footer>
 </main>
 <script src="desktop-rule.js"></script>
+<script src="quality.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

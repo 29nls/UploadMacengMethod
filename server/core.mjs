@@ -19,11 +19,22 @@ const AUTO_MIN_BITRATE_KBPS = 1200;
 const HQ_MIN_BITRATE_KBPS = 6000;
 const DEFAULT_HQ_BITRATE_KBPS = 10000;
 const DEFAULT_CRF = 20;
-// TikTok-safe mode: 60 fps CFR ceiling, 12-15 Mbps video, AAC 192 kbps.
+// TikTok-safe profiles: <=60 fps CFR, H.264 High at the profile level, AAC 192 kbps.
+// Bitrate scales with pixel area from the 1080p window and is capped so a
+// 10-minute post stays under the 4 GB Content Posting API limit.
 const SAFE_FPS = 60;
-const SAFE_BITRATE_MIN_KBPS = 12000;
-const SAFE_BITRATE_MAX_KBPS = 15000;
 const SAFE_AUDIO_KBPS = 192;
+const SAFE_PROFILES = {
+  safe: { shortEdge: 1080, level: '4.2', minKbps: 12000, maxKbps: 15000 },
+  safe2k: { shortEdge: 1440, level: '5.1', minKbps: 20000, maxKbps: 26000 },
+  safe4k: { shortEdge: 2160, level: '5.2', minKbps: 40000, maxKbps: 52000 },
+};
+function isSafeMode(mode) { return Object.prototype.hasOwnProperty.call(SAFE_PROFILES, mode); }
+function safeProfile(mode) { return isSafeMode(mode) ? SAFE_PROFILES[mode] : SAFE_PROFILES.safe; }
+function scaleFilter(shortEdge) {
+  const e = Math.round(shortEdge) || 1080;
+  return `scale=w='if(gt(min(iw\\,ih)\\,${e})\\,if(gt(iw\\,ih)\\,trunc(iw*${e}/ih/2)*2\\,${e})\\,trunc(iw/2)*2)':h='if(gt(min(iw\\,ih)\\,${e})\\,if(gt(iw\\,ih)\\,${e}\\,trunc(ih*${e}/iw/2)*2)\\,trunc(ih/2)*2)'`;
+}
 const HDR_MODES = new Set(['off', 'hlg', 'hdr10plus', 'dv84', 'dv81']);
 
 function loadCore() {
@@ -56,7 +67,7 @@ function ffmpegAvailable() {
   } catch (_) { return false; }
 }
 
-function normalizeMode(mode) { return mode === 'hq' ? 'hq' : mode === 'safe' ? 'safe' : 'auto'; }
+function normalizeMode(mode) { return mode === 'hq' ? 'hq' : isSafeMode(mode) ? mode : 'auto'; }
 
 function normalizeHdr(hdr) {
   const m = String(hdr || 'off').toLowerCase();
@@ -95,7 +106,7 @@ function patch(bytes, opts) {
 }
 
 function fpsArg(meta, mode) {
-  if (mode === 'safe') {
+  if (isSafeMode(mode)) {
     if (meta && meta.fps > MAX_ENCODE_FPS) return SAFE_FPS + '/1';
     if (meta && meta.fpsNum > 0 && meta.fpsDen > 0) return Math.round(meta.fpsNum) + '/' + Math.round(meta.fpsDen);
     if (meta && meta.fps > 1) return String(Math.round(meta.fps * 1000) / 1000);
@@ -107,17 +118,18 @@ function fpsArg(meta, mode) {
   return String(Math.round(meta.fps * 1000) / 1000);
 }
 
-function safeGop(meta) {
-  const parts = String(fpsArg(meta, 'safe')).split('/').map(Number);
+function safeGop(meta, mode) {
+  const parts = String(fpsArg(meta, mode || 'safe')).split('/').map(Number);
   const fps = parts.length === 2 && parts[1] > 0 ? parts[0] / parts[1] : (parts[0] > 1 ? parts[0] : SAFE_FPS);
   return String(Math.max(2, Math.round(fps * 2)));
 }
 
 function targetBitrateKbps(meta, mode) {
   const src = meta && Number.isFinite(meta.bitrate) ? meta.bitrate : 0;
-  if (mode === 'safe') {
-    const scaled = src > 0 ? Math.round((src * 0.877) / 1000) : SAFE_BITRATE_MIN_KBPS;
-    return Math.max(SAFE_BITRATE_MIN_KBPS, Math.min(SAFE_BITRATE_MAX_KBPS, scaled));
+  if (isSafeMode(mode)) {
+    const p = safeProfile(mode);
+    const scaled = src > 0 ? Math.round((src * 0.877) / 1000) : p.minKbps;
+    return Math.max(p.minKbps, Math.min(p.maxKbps, scaled));
   }
   if (!(src > 0)) return mode === 'hq' ? DEFAULT_HQ_BITRATE_KBPS : 0;
   const scaled = Math.round((src * 0.877) / 1000);
@@ -127,20 +139,21 @@ function targetBitrateKbps(meta, mode) {
 
 function x264Args(meta, mode, input, output) {
   const m = normalizeMode(mode);
+  const p = safeProfile(m);
   const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', input,
-    '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn', '-vf', SCALE_FILTER];
+    '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn', '-vf', isSafeMode(m) ? scaleFilter(p.shortEdge) : SCALE_FILTER];
   const fps = fpsArg(meta, m);
   if (fps) args.push('-r', fps);
   const kbps = targetBitrateKbps(meta, m);
-  args.push('-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p');
+  args.push('-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level', isSafeMode(m) ? p.level : '4.2', '-pix_fmt', 'yuv420p');
   if (kbps > 0) args.push('-b:v', kbps + 'k');
   else args.push('-crf', String(DEFAULT_CRF));
-  if (m === 'safe') args.push('-g', safeGop(meta));
-  const hdrMode = m === 'safe' ? 'sdr' : (meta && meta.hdrMode ? meta.hdrMode : 'sdr');
+  if (isSafeMode(m)) args.push('-g', safeGop(meta, m));
+  const hdrMode = isSafeMode(m) ? 'sdr' : (meta && meta.hdrMode ? meta.hdrMode : 'sdr');
   if (hdrMode === 'hlg') args.push('-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc');
   else if (hdrMode === 'pq' || hdrMode === 'dv') args.push('-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc');
   else args.push('-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709');
-  args.push('-color_range', 'tv', '-c:a', 'aac', '-b:a', m === 'safe' ? SAFE_AUDIO_KBPS + 'k' : '128k', '-ac', '2',
+  args.push('-color_range', 'tv', '-c:a', 'aac', '-b:a', isSafeMode(m) ? SAFE_AUDIO_KBPS + 'k' : '128k', '-ac', '2',
     '-map_metadata', '-1', '-map_chapters', '-1', '-f', 'mp4', output);
   return args;
 }
@@ -170,7 +183,7 @@ function x265Args(meta, mode, output, encodeMode) {
   else args.push('-crf', String(DEFAULT_CRF));
   args.push('-color_primaries', 'bt2020', '-color_trc', transfer, '-colorspace', 'bt2020nc', '-color_range', 'tv');
   args.push('-x265-params', params.join(':'));
-  args.push('-c:a', 'aac', '-b:a', em === 'safe' ? SAFE_AUDIO_KBPS + 'k' : '128k', '-ac', '2', '-map_metadata', '-1', '-map_chapters', '-1', '-f', 'mp4', output);
+  args.push('-c:a', 'aac', '-b:a', isSafeMode(em) ? SAFE_AUDIO_KBPS + 'k' : '128k', '-ac', '2', '-map_metadata', '-1', '-map_chapters', '-1', '-f', 'mp4', output);
   return args;
 }
 
@@ -361,7 +374,7 @@ async function processContainer(input, meta, container, opts) {
     const bytes = await hdrEncode(input, { ...meta }, hdrMode, { ...opts, ext });
     return { bytes, meta: analyze(bytes), engine: 'ffmpeg-' + label + '-hdr-' + hdrMode, mode, hdr: hdrMode };
   }
-  if (mode === 'hq' || mode === 'safe') {
+  if (mode === 'hq' || isSafeMode(mode)) {
     try {
       const encoded = await reencodeFile(input, meta, mode, { ...opts, ext });
       const res = patch(encoded);
@@ -413,12 +426,12 @@ async function processVideo(inputBuf, opts = {}) {
     return { bytes, meta: outMeta, engine: 'ffmpeg-hdr-' + hdrMode, mode, hdr: hdrMode };
   }
 
-  if (mode === 'hq' || mode === 'safe') {
+  if (mode === 'hq' || isSafeMode(mode)) {
     try {
       const encoded = await reencodeFile(input, meta, mode, { ...opts, ext });
       const res = patch(encoded);
       const out = Buffer.from(res.bytes);
-      return { bytes: out, meta: analyze(out), engine: mode === 'safe' ? 'ffmpeg-safe' : 'ffmpeg-hq', mode, hdr: 'off' };
+      return { bytes: out, meta: analyze(out), engine: mode === 'hq' ? 'ffmpeg-hq' : 'ffmpeg-' + mode, mode, hdr: 'off' };
     } catch (encErr) {
       try {
         const res = patch(input);
@@ -442,5 +455,6 @@ async function processVideo(inputBuf, opts = {}) {
 
 export {
   MAX_BYTES, loadCore, analyze, patch, processVideo,
-  ffmpegAvailable, ffmpegPath, normalizeHdr, isMatroska, sniffContainer,
+  ffmpegAvailable, ffmpegPath, normalizeHdr, normalizeMode, isMatroska, sniffContainer,
+  SAFE_PROFILES, isSafeMode,
 };

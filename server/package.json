@@ -1,6 +1,6 @@
 {
   "name": "upload-maceng-server",
-  "version": "1.16.4",
+  "version": "1.16.5",
   "private": true,
   "type": "module",
   "description": "UploadMacengMethod server-side video processing (FastStart patch, HQ re-encode, HDR).",

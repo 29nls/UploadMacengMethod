@@ -13,6 +13,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           none: 'None', more: '+{n} more', tagImage: 'image', moovChildren: 'moov boxes',
           wFragmented: 'Fragmented MP4', wMultiMdat: 'Multiple mdat', wNoAudio: 'No audio track',
           wHdr: 'HDR', wResHigh: 'Above 4K', wResOver1080: 'Above 1080p', wFpsHigh: 'High FPS', wFpsTip: 'TikTok caps at 60 fps', wSizeLarge: 'Large file',
+          hdHint: 'Before posting: More options -> Allow high-quality uploads (Upload HD).',
+          safeDelivery: '2K/4K is not guaranteed: TikTok may still serve 1080p or 720p depending on the viewer device.',
           hqFallback: 'HQ encode failed; using FastStart patch for the original file.' },
     id: { prompt: 'Letakkan video di sini', pick: 'Pilih Video', change: 'Ganti Video',
           ready: 'Siap', reading: 'Membaca…', analyzing: 'Analisis…', patching: 'Patch…', reencoding: 'Encode ulang…', preparing: 'Menyiapkan…', uploading: 'Mengunggah…', processing: 'Memproses…', downloading: 'Menyelesaikan…', done: 'Selesai', failed: 'Gagal',
@@ -22,11 +24,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           none: 'Tidak ada', more: '+{n} lainnya', tagImage: 'gambar', moovChildren: 'box moov',
           wFragmented: 'MP4 terfragmentasi', wMultiMdat: 'mdat lebih dari satu', wNoAudio: 'Tanpa trek audio',
           wHdr: 'HDR', wResHigh: 'Di atas 4K', wResOver1080: 'Di atas 1080p', wFpsHigh: 'FPS tinggi', wFpsTip: 'TikTok maks 60 fps', wSizeLarge: 'File besar',
+          hdHint: 'Sebelum posting: More options -> Allow high-quality uploads (Upload HD).',
+          safeDelivery: '2K/4K tidak dijamin: TikTok tetap bisa menyajikan 1080p atau 720p tergantung perangkat penonton.',
           hqFallback: 'Encode HQ gagal; memakai FastStart patch untuk file asli.' }
   };
   let lang = /^id/i.test(navigator.language || '') ? 'id' : 'en';
   let enabled = true, mode = 'auto', hdr = 'off', busy = false, toastTimer = null, nativeBtn = null, nativeLayer = null;
-  const normMode = (v) => (v === 'hq' ? 'hq' : v === 'safe' ? 'safe' : 'auto');
+  const isSafe = (v) => v === 'safe' || v === 'safe2k' || v === 'safe4k';
+  const normMode = (v) => (v === 'hq' ? 'hq' : isSafe(v) ? v : 'auto');
   let serverUrl = '', serverToken = '';
   const LEGACY_SERVER = /^https?:\/\/(127\.0\.0\.1|localhost):8787\/?$/i;
   const cleanServerUrl = (raw) => { const s = String(raw || '').trim(); return LEGACY_SERVER.test(s) ? '' : s; };
@@ -63,7 +68,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         if (area !== 'local') return;
         if (ch.macengLang && ch.macengLang.newValue) { lang = ch.macengLang.newValue; applyLang(); }
         if (ch.macengPatcher) { enabled = ch.macengPatcher.newValue !== false; schedule(); }
-        if (ch.macengMode) { mode = normMode(ch.macengMode.newValue); }
+        if (ch.macengMode) { mode = normMode(ch.macengMode.newValue); const c = document.querySelector('.maceng-card'); if (c) setHint(c); }
         if (ch.macengHdr) { hdr = ch.macengHdr.newValue ? String(ch.macengHdr.newValue) : 'off'; }
         if (ch.macengServerUrl) { serverUrl = cleanServerUrl(ch.macengServerUrl.newValue); configureServer(); }
         if (ch.macengServerToken) { serverToken = typeof ch.macengServerToken.newValue === 'string' ? ch.macengServerToken.newValue.trim() : ''; configureServer(); }
@@ -211,7 +216,15 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     card.querySelectorAll('[data-i]').forEach(n => { n.textContent = S(n.dataset.i); });
     q(card, '.maceng-state').textContent = S(card.dataset.state || 'ready');
     q(card, '.maceng-btn').textContent = S(card.dataset.btn || 'pick');
+    setHint(card);
     if (analysisData.has(card)) renderAnalysis(card, analysisData.get(card));
+  }
+  // Quality reminder plus the delivery caveat for the 2K/4K profiles. Text only,
+  // no mode logic: the hint is the same sentence TikTok's own settings use.
+  function setHint(card) {
+    const h = card && q(card, '.maceng-hint');
+    if (!h) return;
+    h.textContent = S('hdHint') + (mode === 'safe2k' || mode === 'safe4k' ? ' ' + S('safeDelivery') : '');
   }
   function setState(card, key) {
     if (!card) return;
@@ -398,6 +411,26 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     } finally { picked.delete(input); if (!had) delivering.delete(input); }
   }
 
+  // Metadata of the file handed to TikTok this session, so Options can offer a
+  // post-upload check against the public rendition ladder. No video bytes leave
+  // the page: the record is name/dimensions only, stored in chrome.storage.local.
+  function rememberUpload(file, meta, mode, hdr) {
+    try {
+      const store = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) || null;
+      if (!store || typeof store.set !== 'function') return;
+      store.set({
+        macengLastUpload: {
+          name: String((file && file.name) || '').slice(0, 200),
+          w: meta && Number.isFinite(meta.w) ? meta.w : 0,
+          h: meta && Number.isFinite(meta.h) ? meta.h : 0,
+          fps: meta && Number.isFinite(meta.fps) ? meta.fps : 0,
+          mode: normMode(mode),
+          hdr: hdr || 'off',
+          at: Date.now(),
+        },
+      });
+    } catch (_) {}
+  }
   // Opt-in Telegram upload notification. Only metadata is sent to the extension
   // service worker; video bytes never leave the browser. The worker skips the
   // send when the feature is off or token/chat id are missing.
@@ -570,7 +603,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     paint(card, 0);
     setState(card, 'reading');
 
-    let out = null, note = '', meta = null, warn = '';
+    let out = null, note = '', meta = null, warn = '', sentMeta = null;
     try {
       // Reject empty/oversized files before anything is read or allocated.
       if (!file.size) throw new Error(EMPTY_MSG);
@@ -598,6 +631,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         paint(card, STAGE.verifyDone);
         if (!result || !result.bytes || !result.bytes.byteLength) throw new Error('Server tidak mengembalikan video. Server returned no video.');
         meta = result.meta || null;
+        sentMeta = meta;
         if (meta) { showInfo(card, file, meta); markChips(card, meta, file); }
         setState(card, 'downloading');
         paint(card, STAGE.verifyDone);
@@ -632,6 +666,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
             ? globalThis.MacengMeta.analyze(patched.bytes) : null;
           if (outMeta) { outMeta.container = srcContainer; showInfo(card, file, outMeta); markChips(card, outMeta, file); }
           meta = outMeta;
+          sentMeta = outMeta || meta;
           setState(card, 'preparing');
           out = new File([patched.bytes], mp4Name(file.name), { type: 'video/mp4', lastModified: Date.now() });
         } else {
@@ -648,14 +683,14 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
         let res = null;
         const hdrOff = !hdr || hdr === 'off';
         if (!hdrOff && meta && meta.hdrMode && meta.hdrMode !== 'sdr') throw new Error(HDR_SOURCE_MSG);
-        if (mode === 'hq' || mode === 'safe' || !hdrOff) {
-          // HQ mode, TikTok-safe mode and HDR conversion always re-encode first, then patch the new container.
+        if (mode === 'hq' || isSafe(mode) || !hdrOff) {
+          // HQ mode, TikTok-safe profiles and HDR conversion always re-encode first, then patch the new container.
           try {
             res = await reencodeFallback(bytes, card, meta, null, normMode(mode), hdrOff ? 'off' : hdr);
           } catch (hqErr) {
-            // HDR and TikTok-safe promise a specific output profile, so a failed
-            // re-encode fails closed instead of delivering the original file.
-            if (!hdrOff || mode === 'safe') throw hqErr;
+            // HDR and TikTok-safe profiles promise a specific output profile, so a
+            // failed re-encode fails closed instead of delivering the original file.
+            if (!hdrOff || isSafe(mode)) throw hqErr;
             setState(card, 'patching');
             try {
               res = globalThis.MacengMp4Patcher.processAndReport(bytes);
@@ -678,6 +713,12 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
 
         setState(card, 'preparing');
         out = new File([res.bytes], mp4Name(file.name), { type: 'video/mp4', lastModified: Date.now() });
+        // The delivered file may differ from the source (safe/HQ re-encode, fps cap):
+        // remember the delivered dimensions for the Options quality check.
+        try {
+          const M = globalThis.MacengMeta;
+          sentMeta = (M && M.analyze && res && res.bytes) ? (M.analyze(res.bytes) || meta) : meta;
+        } catch (_) { sentMeta = meta; }
         }
       }
     } catch (err) {
@@ -688,7 +729,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     const target = (pickedInput && pickedInput.isConnected) ? pickedInput : (findInput() || pickedInput);
     if (!note) {
       try {
-        if (target) { deliver(target, out); paint(card, STAGE.delivered); notifyUpload(file, meta); }
+        if (target) { deliver(target, out); paint(card, STAGE.delivered); notifyUpload(file, meta); rememberUpload(file, sentMeta || meta, mode, hdr); }
         else toast('Input TikTok tidak ditemukan');
       } catch (err) { toast(String(err && err.message || err)); }
     } else {
@@ -820,6 +861,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
           </div>
         </div>
         <div class="maceng-prog"><div class="maceng-track"><i></i></div><span class="maceng-pct">0%</span></div>
+        <div class="maceng-hint"></div>
       </div>`;
     const cardEl = ov.querySelector('.maceng-card');
     const abtn = ov.querySelector('.maceng-analysis-btn');

@@ -13,10 +13,12 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       signToggleDesc: 'Append “ UploadMacengMethod @maceng.3gp” and a mention to publish captions. Off by default; when off no caption is changed and no account lookup is made.',
       signOn: 'On', signOff: 'Off',
       modeTitle: 'Encode mode',
-      modeDesc: 'FastStart patches the container only and re-encodes when that fails. HQ Encode always re-encodes first with the short edge capped at 1080 and source FPS and HDR tags kept, then patches. TikTok-safe always re-encodes to the TikTok envelope: 1080p max, 60 fps CFR, H.264 High 4.2, 2 s GOP, 12-15 Mbps video, AAC 192 kbps.',
+      modeDesc: 'FastStart patches the container only and re-encodes when that fails. HQ Encode always re-encodes first with the short edge capped at 1080 and source FPS and HDR tags kept, then patches. TikTok-safe re-encodes to the TikTok envelope: 60 fps CFR, H.264 High, 2 s GOP, AAC 192 kbps. The 1080p profile uses 12-15 Mbps at level 4.2; the 2K and 4K profiles use proportionally more bitrate. TikTok may still serve 1080p or 720p for 2K/4K depending on the viewer device.',
       modeAuto: 'FastStart (auto)',
       modeHq: 'HQ Encode',
       modeSafe: 'TikTok-safe (1080p60)',
+      modeSafe2k: 'TikTok-safe 2K (1440p60)',
+      modeSafe4k: 'TikTok-safe 4K (2160p60)',
       hdrTitle: 'HDR conversion',
       hdrDesc: 'Off by default. Converts SDR video to 10-bit HDR: Rec.2100 HLG, HDR10+ SEI, or Dolby Vision Profile 8.4 (HLG) / 8.1 (HDR10). Uses hardware HEVC Main10 with WebGL2 when available; otherwise falls back to bundled FFmpeg.wasm libx265 10-bit (software, slower). Dolby Vision uses valid Profile 8 RPU metadata templates, not a Dolby-certified encoder. TikTok re-encodes uploads and may downgrade HDR to SDR after server processing; HLG is the most compatible mode. TikTok playback and screen brightness boost depend on TikTok and the device display.',
       hdrOff: 'Off (SDR)',
@@ -59,6 +61,21 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       tgTestSending: 'Sending test…',
       tgTestSent: 'Test sent to Telegram.',
       tgTestFail: 'Test failed: ',
+      qualityLabel: 'Quality check',
+      qualityTitle: 'What TikTok serves after posting',
+      qualityDesc: 'Paste the link of a posted TikTok video. The extension reads the video page (public data; if needed it uses your browser tiktok.com session) and lists the renditions TikTok serves (resolution, fps, bitrate) next to the last file handed to TikTok Studio. Nothing is uploaded.',
+      qualityUrlLabel: 'TikTok video link',
+      qualityCheckText: 'Check quality',
+      qualityChecking: 'Checking…',
+      qualityInvalid: 'Enter a tiktok.com video link.',
+      qualityFail: 'Check failed: ',
+      qualityNoItem: 'No video data found on that page. Make sure you are signed in to tiktok.com in this browser.',
+      qualitySource: 'Last delivered file',
+      qualityServed: 'Served by TikTok',
+      qualityNoGears: 'No rendition list on this page.',
+      qualityNoUpload: 'No file has been delivered from the card yet.',
+      qualityBelow: 'The best served rendition is below the delivered file.',
+      qualityMatch: 'The best served rendition matches or exceeds the delivered file.',
       updateLabel: 'Update',
       updateTitle: 'Extension update',
       updateDesc: 'Checks the published version on upload.maceng.my.id. Updates are not installed automatically: download the ZIP, extract it over the folder you loaded, then reload the extension.',
@@ -103,10 +120,12 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       signToggleDesc: 'Tambahkan “ UploadMacengMethod @maceng.3gp” dan mention ke caption saat publish. Default mati; saat mati caption tidak diubah dan tidak ada pencarian akun.',
       signOn: 'Aktif', signOff: 'Nonaktif',
       modeTitle: 'Mode encode',
-      modeDesc: 'FastStart hanya memindahkan container dan encode ulang saat gagal. HQ Encode selalu encode ulang dulu dengan sisi pendek maksimal 1080 serta FPS dan tag HDR sumber dipertahankan, lalu patch. TikTok-safe selalu encode ulang ke batas TikTok: maks 1080p, 60 fps CFR, H.264 High 4.2, GOP 2 detik, video 12-15 Mbps, AAC 192 kbps.',
+      modeDesc: 'FastStart hanya memindahkan container dan encode ulang saat gagal. HQ Encode selalu encode ulang dulu dengan sisi pendek maksimal 1080 serta FPS dan tag HDR sumber dipertahankan, lalu patch. TikTok-safe selalu encode ulang ke batas TikTok: 60 fps CFR, H.264 High, GOP 2 detik, AAC 192 kbps. Profil 1080p memakai 12-15 Mbps di level 4.2; profil 2K dan 4K memakai bitrate lebih besar secara proporsional. TikTok tetap bisa menyajikan 1080p atau 720p untuk 2K/4K tergantung perangkat penonton.',
       modeAuto: 'FastStart (otomatis)',
       modeHq: 'HQ Encode',
       modeSafe: 'TikTok-safe (1080p60)',
+      modeSafe2k: 'TikTok-safe 2K (1440p60)',
+      modeSafe4k: 'TikTok-safe 4K (2160p60)',
       hdrTitle: 'Konversi HDR',
       hdrDesc: 'Default mati. Mengubah video SDR menjadi HDR 10-bit: Rec.2100 HLG, SEI HDR10+, atau Dolby Vision Profile 8.4 (HLG) / 8.1 (HDR10). Memakai HEVC Main10 hardware + WebGL2 bila tersedia; jika tidak, fallback ke libx265 10-bit di FFmpeg.wasm bawaan (software, lebih lambat). Dolby Vision memakai RPU Profile 8 valid dari template, bukan encoder tersertifikasi Dolby. TikTok melakukan encode ulang saat upload dan dapat menurunkan HDR menjadi SDR setelah diproses server; HLG adalah mode paling kompatibel. Pemutaran HDR dan boost kecerahan layar bergantung pada TikTok dan layar perangkat.',
       hdrOff: 'Mati (SDR)',
@@ -149,6 +168,21 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       tgTestSending: 'Mengirim tes…',
       tgTestSent: 'Tes terkirim ke Telegram.',
       tgTestFail: 'Tes gagal: ',
+      qualityLabel: 'Cek kualitas',
+      qualityTitle: 'Apa yang disajikan TikTok setelah posting',
+      qualityDesc: 'Tempel link video TikTok yang sudah diposting. Ekstensi membaca halaman video (data publik; bila perlu memakai sesi tiktok.com di browser ini) lalu menampilkan rendition yang disajikan TikTok (resolusi, fps, bitrate) dibanding file terakhir yang diserahkan ke TikTok Studio. Tidak ada yang diunggah.',
+      qualityUrlLabel: 'Link video TikTok',
+      qualityCheckText: 'Cek kualitas',
+      qualityChecking: 'Mengecek…',
+      qualityInvalid: 'Masukkan link video tiktok.com.',
+      qualityFail: 'Gagal mengecek: ',
+      qualityNoItem: 'Data video tidak ditemukan di halaman itu. Pastikan Anda sudah login ke tiktok.com di browser ini.',
+      qualitySource: 'File terakhir dikirim',
+      qualityServed: 'Disajikan oleh TikTok',
+      qualityNoGears: 'Daftar rendition tidak ada di halaman ini.',
+      qualityNoUpload: 'Belum ada file yang dikirim dari kartu upload.',
+      qualityBelow: 'Rendition terbaik yang disajikan di bawah file yang dikirim.',
+      qualityMatch: 'Rendition terbaik yang disajikan setara atau lebih tinggi dari file yang dikirim.',
       updateLabel: 'Pembaruan',
       updateTitle: 'Pembaruan ekstensi',
       updateDesc: 'Mengecek versi terbit di upload.maceng.my.id. Pembaruan tidak dipasang otomatis: unduh ZIP, ekstrak ke folder yang Anda muat, lalu reload ekstensinya.',
@@ -189,7 +223,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   let enabled = true;
   let sign = false;
   let mode = 'auto';
-  const normMode = (v) => (v === 'hq' ? 'hq' : v === 'safe' ? 'safe' : 'auto');
+  const isSafe = (v) => v === 'safe' || v === 'safe2k' || v === 'safe4k';
+  const normMode = (v) => (v === 'hq' ? 'hq' : isSafe(v) ? v : 'auto');
   let hdr = 'off';
   let normalizeOn = false;
   let desktopOn = false;
@@ -208,6 +243,11 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
   let serverStatusMsg = '';
   let serverStatusOk = false;
   let serverTesting = false;
+  let lastUpload = null;
+  let qualityBusy = false;
+  let qualityStatusMsg = '';
+  let qualityStatusOk = false;
+  let qualityData = null;
   try { mobile = !!(globalThis.MacengDesktop && MacengDesktop.isMobile()); } catch (e) {}
   const TG_TOKEN_RE = /^\d{5,}:[A-Za-z0-9_-]{20,}$/;
   const TG_CHAT_RE = /^(?:-?\d{1,20}|@[A-Za-z0-9_]{4,32})$/;
@@ -224,6 +264,46 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     render();
   }
 
+  // Renders the parsed rendition ladder plus the comparison with the file the
+  // card last delivered. All values come from the public page, so every text
+  // node is set with textContent.
+  function renderQuality() {
+    const list = $('qualityResult');
+    if (!list) return;
+    list.textContent = '';
+    const t = TXT[lang];
+    if (!qualityData) return;
+    const add = (cls, text) => {
+      const li = document.createElement('li');
+      if (cls) li.className = cls;
+      li.textContent = text;
+      list.appendChild(li);
+      return li;
+    };
+    const item = qualityData;
+    const gears = Array.isArray(item.gears) ? item.gears : [];
+    if (lastUpload) {
+      const u = lastUpload;
+      add('quality-src', `${t.qualitySource}: ${u.name || '-'} · ${u.w || 0}×${u.h || 0} · ${u.fps || 0} fps`);
+    }
+    add('quality-served', `${t.qualityServed}: ${item.gears.length}`);
+    if (!gears.length) { add('quality-empty', t.qualityNoGears); return; }
+    for (const g of gears) {
+      const parts = [
+        g.gear || 'gear',
+        `${g.width}×${g.height}`,
+        `${g.fps} fps`,
+        g.bitrate ? `${Math.round(g.bitrate / 1000)} kbps` : '',
+        g.size ? `${(g.size / 1024 / 1024).toFixed(1)} MB` : '',
+      ].filter(Boolean);
+      add('quality-gear', parts.join(' · '));
+    }
+    if (lastUpload) {
+      const best = gears[0];
+      const below = (best.width * best.height) < ((lastUpload.w || 0) * (lastUpload.h || 0)) || (lastUpload.fps && best.fps && best.fps < lastUpload.fps);
+      add(below ? 'quality-warn' : 'quality-ok', below ? t.qualityBelow : t.qualityMatch);
+    }
+  }
   function render() {
     const t = TXT[lang];
     document.documentElement.lang = lang;
@@ -248,6 +328,8 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     set('modeAuto', t.modeAuto);
     set('modeHq', t.modeHq);
     set('modeSafe', t.modeSafe);
+    set('modeSafe2k', t.modeSafe2k);
+    set('modeSafe4k', t.modeSafe4k);
     const ms = $('modeSelect');
     if (ms) ms.value = mode;
     set('hdrTitle', t.hdrTitle);
@@ -322,6 +404,27 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       ts.classList.toggle('ok', !!tgStatusMsg && tgStatusOk);
       ts.classList.toggle('err', !!tgStatusMsg && !tgStatusOk);
     }
+    set('qualityLabel', t.qualityLabel);
+    set('qualityTitle', t.qualityTitle);
+    set('qualityDesc', t.qualityDesc);
+    set('qualityUrlLabel', t.qualityUrlLabel);
+    set('qualityCheckText', qualityBusy ? t.qualityChecking : t.qualityCheckText);
+    const qb = $('qualityCheckBtn');
+    if (qb) qb.disabled = qualityBusy;
+    const ql = $('qualityLast');
+    if (ql) {
+      const u = lastUpload;
+      ql.textContent = u
+        ? t.qualitySource + ': ' + (u.name || '-') + ' · ' + (u.w || 0) + '×' + (u.h || 0) + ' · ' + (u.fps || 0) + ' fps · ' + (u.mode || 'auto')
+        : t.qualityNoUpload;
+    }
+    const qs = $('qualityStatus');
+    if (qs) {
+      qs.textContent = qualityStatusMsg;
+      qs.classList.toggle('ok', !!qualityStatusMsg && qualityStatusOk);
+      qs.classList.toggle('err', !!qualityStatusMsg && !qualityStatusOk);
+    }
+    renderQuality();
     set('updateLabel', t.updateLabel);
     set('updateTitle', t.updateTitle);
     set('updateDesc', t.updateDesc);
@@ -361,9 +464,10 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     macengLang: null, macengPatcher: true, macengSign: false, macengDesktop: false,
     macengMode: 'auto', macengHdr: 'off', macengNormalize: false,
     macengTgEnabled: false, macengTgToken: '', macengTgChat: '',
-    macengServerUrl: '', macengServerToken: '',
+    macengServerUrl: '', macengServerToken: '', macengLastUpload: null,
   }, (r) => {
     lang = r.macengLang || lang;
+    lastUpload = r.macengLastUpload || null;
     enabled = r.macengPatcher !== false;
     sign = !!r.macengSign;
     mode = normMode(r.macengMode);
@@ -529,6 +633,48 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
     });
   };
 
+  const qualityBtn = $('qualityCheckBtn');
+  if (qualityBtn) {
+    qualityBtn.onclick = async () => {
+      if (qualityBusy) return;
+      const input = $('qualityUrl');
+      const raw = String(input && input.value || '').trim();
+      let u = null;
+      try { u = new URL(raw); } catch (_) {}
+      if (!u || !/^(https?:)$/.test(u.protocol) || !/(^|\.)tiktok\.com$/i.test(u.hostname)) {
+        qualityStatusMsg = TXT[lang].qualityInvalid; qualityStatusOk = false; render(); return;
+      }
+      qualityBusy = true; qualityData = null;
+      qualityStatusMsg = TXT[lang].qualityChecking; qualityStatusOk = false; render();
+      try {
+        const Q = globalThis.MacengQuality;
+        let item = null;
+        let lastStatus = '';
+        // First with the browser's tiktok.com session (works for private or
+        // still-processing posts), then anonymously for public videos.
+        for (const cred of ['include', 'omit']) {
+          const res = await fetch(u.href, { credentials: cred, redirect: 'follow' });
+          lastStatus = 'HTTP ' + res.status;
+          if (!res.ok) continue;
+          const html = await res.text();
+          item = Q && Q.parsePage ? Q.parsePage(html) : null;
+          if (item) break;
+        }
+        if (!item) throw new Error(TXT[lang].qualityNoItem + (lastStatus ? ' (' + lastStatus + ')' : ''));
+        qualityData = Q.summarize(item);
+        qualityStatusMsg = '';
+        qualityStatusOk = true;
+      } catch (err) {
+        qualityData = null;
+        qualityStatusMsg = TXT[lang].qualityFail + String(err && err.message || err);
+        qualityStatusOk = false;
+      } finally {
+        qualityBusy = false;
+        render();
+      }
+    };
+  }
+
   let updateBusy = false;
   const setUpdateStatus = (text, ok) => {
     const el = $('updateStatus');
@@ -593,6 +739,7 @@ if (typeof chrome === 'undefined' && typeof browser !== 'undefined') { try { glo
       if (changes.macengTgEnabled) { tgEnabled = !!changes.macengTgEnabled.newValue; dirty = true; }
       if (changes.macengTgToken) { tgToken = String(changes.macengTgToken.newValue || ''); dirty = true; }
       if (changes.macengTgChat) { tgChat = String(changes.macengTgChat.newValue || ''); dirty = true; }
+      if (changes.macengLastUpload) { lastUpload = changes.macengLastUpload.newValue || null; dirty = true; }
       if (dirty) render();
     });
   }

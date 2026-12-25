@@ -10,6 +10,7 @@
   const READY_TIMEOUT_MS = 10000;
   const TIMEOUT_MS = 45 * 60 * 1000;
   const UNAVAILABLE_MSG = 'Server processing belum dikonfigurasi. Server processing is not configured.';
+  const normMode = (v) => (v === 'hq' ? 'hq' : v === 'safe' || v === 'safe2k' || v === 'safe4k' ? v : 'auto');
   let hostFrame = null;
   let frameReady = false;
   let readyWaiters = [];
@@ -136,7 +137,7 @@
           sendToHost({
             maceng: MSG, type: 'run', id,
             url: config.url, token: config.token,
-            mode: o.mode === 'hq' ? 'hq' : o.mode === 'safe' ? 'safe' : 'auto',
+            mode: normMode(o.mode),
             hdr: o.hdr || 'off',
             name: o.name || (file && file.name) || '',
             input: payload,

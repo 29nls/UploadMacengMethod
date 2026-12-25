@@ -2,6 +2,7 @@
   const form = document.getElementById('procForm');
   const fileInput = document.getElementById('procFile');
   const modeInput = document.getElementById('procMode');
+  const normMode = (v) => (v === 'hq' ? 'hq' : v === 'safe' || v === 'safe2k' || v === 'safe4k' ? v : 'auto');
   const hdrInput = document.getElementById('procHdr');
   const serverInput = document.getElementById('procServer');
   const tokenInput = document.getElementById('procToken');
@@ -212,7 +213,7 @@
   // Single-request fallback for servers that predate the TUS endpoints.
   async function legacyProcess({ base, file, mode, hdr, token, signal, onStage }) {
     const url = new URL(`${base}/api/process`);
-    url.searchParams.set('mode', mode === 'hq' ? 'hq' : mode === 'safe' ? 'safe' : 'auto');
+    url.searchParams.set('mode', normMode(mode));
     url.searchParams.set('hdr', String(hdr || 'off'));
     url.searchParams.set('name', file.name || 'video.mp4');
     onStage('uploading', 0, NaN);
@@ -857,7 +858,7 @@
       const out = await tusUpload({
         base,
         file,
-        mode: modeInput.value === 'hq' ? 'hq' : modeInput.value === 'safe' ? 'safe' : 'auto',
+        mode: normMode(modeInput.value),
         hdr: hdrInput.value || 'off',
         token: token(),
         signal: controller.signal,

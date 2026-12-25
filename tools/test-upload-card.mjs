@@ -414,11 +414,12 @@ function fileList(files) {
 // ---------------------------------------------------------------------------
 // sandbox
 // ---------------------------------------------------------------------------
-function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, hdr: hdrSetting = 'off', serverUrl, server, container, touch = false, ua, maxTouchPoints, uaMobile } = {}) {
+function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, outMeta, mode, hdr: hdrSetting = 'off', serverUrl, server, container, touch = false, ua, maxTouchPoints, uaMobile } = {}) {
   doc = new Doc();
   win = new ElementNode('#window');
   const changedListeners = [];
   const sentMessages = [];
+  const storageSets = [];
   const sandbox = {
     window: win,
     document: doc,
@@ -433,7 +434,10 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, 
     location: { origin: 'https://www.tiktok.com', href: 'https://www.tiktok.com/tiktokstudio/upload' },
     chrome: {
       storage: {
-        local: { get: (_d, cb) => setTimeout(() => cb({ macengLang: lang, macengPatcher: true, macengMode: mode || 'auto', macengHdr: hdrSetting, ...(serverUrl ? { macengServerUrl: serverUrl } : {}) }), 0) },
+        local: {
+          get: (_d, cb) => setTimeout(() => cb({ macengLang: lang, macengPatcher: true, macengMode: mode || 'auto', macengHdr: hdrSetting, ...(serverUrl ? { macengServerUrl: serverUrl } : {}) }), 0),
+          set: (obj, cb) => { storageSets.push(obj); if (cb) cb(); },
+        },
         onChanged: { addListener: (fn) => changedListeners.push(fn) },
       },
       runtime: {
@@ -485,7 +489,12 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, 
         { code: 'no-audio' },
       ],
     };
-    const analyze = meta && typeof meta.analyze === 'function' ? meta.analyze : (meta ? () => meta : () => fixture);
+    let analyzeCalls = 0;
+    const analyze = meta && typeof meta.analyze === 'function' ? meta.analyze : () => {
+      analyzeCalls++;
+      if (outMeta && analyzeCalls > 1) return outMeta;
+      return meta ? meta : fixture;
+    };
     sandbox.MacengMp4Patcher = { processAndReport: patcher || ((bytes) => ({ bytes })) };
     sandbox.MacengMeta = {
       parse: () => ({ ...fields }),
@@ -501,7 +510,7 @@ function load({ knowPatcher = true, lang = 'en', patcher, reencode, meta, mode, 
   vm.createContext(sandbox);
   vm.runInContext(SRC_LOUD, sandbox, { filename: 'src/upload-card.js' });
   return {
-    doc, win, sandbox, sentMessages,
+    doc, win, sandbox, sentMessages, storageSets,
     storageChanged: (changes) => { for (const fn of changedListeners) fn(changes, 'local'); },
   };
 }
@@ -1235,16 +1244,19 @@ async function run() {
   // A fake MacengReencode (the content script's real worker is covered by
   // tools/test-reencode.mjs + the Chromium run). The page observer records
   // what the card hands to the input after the claim.
-  async function fallbackCase(id, label, { patcher, reencode, mode }, expect) {
+  let loadResult = null;
+  async function fallbackCase(id, label, { patcher, reencode, mode, meta, outMeta }, expect) {
     let patchCalls = 0;
     let runCalls = 0;
     const R = Object.assign({}, reencode, {
       run: (bytes, opts) => { runCalls++; return reencode.run(bytes, opts); },
     });
-    load({
+    loadResult = load({
       patcher: (bytes) => { patchCalls++; return patcher(bytes, patchCalls); },
       reencode: R,
       mode,
+      meta,
+      outMeta,
     });
     const seen = [];
     let active = true;
@@ -1492,6 +1504,40 @@ async function run() {
       ({ patchCalls, runCalls, seen, state, held }) =>
         patchCalls === 0 && runCalls === 1 && seen.length === 0
         && held.length === 0 && state === 'failed');
+  }
+  {
+    // TikTok-safe 2K/4K profiles reach the encoder and show the HD reminder
+    const R = stubReencode((bytes) => {
+      const out = new Uint8Array(bytes.length);
+      out.set(bytes);
+      out[0] = 7;
+      return out;
+    });
+    await fallbackCase('6-mode-safe2k-encodes-first',
+      'TikTok-safe 2K mode re-encodes first and passes safe2k to the encoder',
+      {
+        mode: 'safe2k',
+        patcher: (bytes) => ({ bytes }),
+        reencode: R,
+        meta: { codecKey: 'avc', container: 'mp4', w: 2160, h: 3840, fps: 120, bitrate: 50e6, codec: 'H.264', hdrMode: 'sdr', atoms: [], moovChildren: [], tags: [], warnings: [] },
+        outMeta: { codecKey: 'avc', container: 'mp4', w: 1440, h: 2560, fps: 60, bitrate: 20e6, codec: 'H.264', hdrMode: 'sdr', atoms: [], moovChildren: [], tags: [], warnings: [] },
+      },
+      ({ patchCalls, runCalls, seen, state, delivered }) => {
+        const o = stubReencode.lastOpts || {};
+        return patchCalls === 1 && runCalls === 1 && o.mode === 'safe2k'
+          && seen.length === 2 && delivered.length === 1 && delivered[0].firstByte === 7 && state === 'done';
+      });
+    const hintCard = doc.querySelector('.maceng-card');
+    const hint = hintCard ? hintCard.querySelector('.maceng-hint') : null;
+    record('6-mode-safe2k-hint',
+      'card shows the Allow high-quality uploads reminder and the 2K/4K delivery caveat',
+      !!hint && /Allow high-quality uploads/.test(hint.textContent) && /1080p or 720p/.test(hint.textContent),
+      'hint=' + (hint && hint.textContent));
+    const rec = (loadResult.storageSets || []).map((s) => s && s.macengLastUpload).filter(Boolean).pop();
+    record('6-mode-safe2k-last-upload',
+      'delivering a file records the delivered (re-encoded) dimensions, not the 4K/120 source',
+      !!rec && rec.name === 'frag.mp4' && rec.mode === 'safe2k' && rec.w === 1440 && rec.h === 2560 && rec.fps === 60,
+      'record=' + JSON.stringify(rec));
   }
   {
     // TikTok-safe passes the mode to the non-MP4 transcode path too

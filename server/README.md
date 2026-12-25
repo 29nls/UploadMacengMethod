@@ -58,7 +58,8 @@ cloudflared tunnel --config ~/.cloudflared/upload-maceng.yml run upload-maceng
 
 - `GET /health` → `{ ok, name, version, features: { patch, reencode, hdr, hdr10plus, dolbyVision }, formats: ["mp4", "mov", "mkv", "avi", "flv", "wmv", "mpeg", "ts"], tus: true, limits, authRequired }`
 - CORS diizinkan untuk `*.tiktok.com`, `chrome-extension://*`, `http://localhost`, `http://127.0.0.1`, `https://upload.maceng.my.id`, dan daftar `MACENG_ALLOWED_ORIGINS`; origin lain ditolak 403 tanpa `Access-Control-Allow-Origin`.
-- `POST /api/process?mode=auto|hq|safe&hdr=off|hlg|hdr10plus|dv84|dv81&name=video.mp4`
+- `POST /api/process?mode=auto|hq|safe|safe2k|safe4k&hdr=off|hlg|hdr10plus|dv84|dv81&name=video.mp4`
+  - Mode TikTok-safe: `safe` (1080p60, High 4.2, 12-15 Mbps), `safe2k` (1440p60, High 5.1, 20-26 Mbps), `safe4k` (2160p60, High 5.2, 40-52 Mbps); semua 60 fps CFR, GOP 2 detik, AAC 192 kbps.
   - Body: bytes video MP4, MOV, MKV, AVI, FLV, WMV, MPEG, atau TS (raw, `Content-Type: application/octet-stream` atau tipe video terkait); hasil selalu `video/mp4`
   - MKV/Matroska: mode `auto` me-remux ke MP4 faststart tanpa encode ulang video (audio jadi AAC) lalu patch; fallback ke encode ulang H.264 jika remux gagal. Mode `hq` dan HDR memproses MKV langsung dengan FFmpeg. Engine hasil: `ffmpeg-mkv`, `ffmpeg-mkv-hq`, `ffmpeg-mkv-hdr-*`, atau `ffmpeg-mkv-auto` saat fallback.
   - Header opsional: `Authorization: Bearer <token>`

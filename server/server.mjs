@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import {
-  MAX_BYTES, processVideo, ffmpegAvailable, normalizeHdr,
+  MAX_BYTES, processVideo, ffmpegAvailable, normalizeHdr, normalizeMode,
 } from './core.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -184,7 +184,7 @@ async function handleTusCreate(req, res) {
   const s = {
     id,
     name: String(meta.name || 'video.mp4').slice(0, 260),
-    mode: meta.mode === 'hq' ? 'hq' : meta.mode === 'safe' ? 'safe' : 'auto',
+    mode: normalizeMode(meta.mode),
     hdr: normalizeHdr(meta.hdr || 'off'),
     size,
     offset: 0,
@@ -333,7 +333,7 @@ async function handleProcess(req, res) {
   }
   const url = new URL(req.url, 'http://localhost');
   const reqMode = url.searchParams.get('mode');
-  const mode = reqMode === 'hq' ? 'hq' : reqMode === 'safe' ? 'safe' : 'auto';
+  const mode = normalizeMode(reqMode);
   const hdr = normalizeHdr(url.searchParams.get('hdr') || 'off');
   const name = url.searchParams.get('name') || 'video.mp4';
   const dir = mkdtempSync(path.join(tmpdir(), 'maceng-upload-'));

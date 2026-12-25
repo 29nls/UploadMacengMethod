@@ -165,6 +165,14 @@ try {
   check('safe-reencode', safe.res.status === 200 && safe.engine === 'ffmpeg-safe' && safe.meta && safe.meta.w === 160 && safe.meta.h === 90,
     `status=${safe.res.status} engine=${safe.engine} dims=${safe.meta && safe.meta.w}x${safe.meta && safe.meta.h}`);
 
+  const safe2k = await processReq('safe2k', 'off', 'testtoken');
+  check('safe2k-reencode', safe2k.res.status === 200 && safe2k.engine === 'ffmpeg-safe2k' && safe2k.meta && safe2k.meta.w === 160 && safe2k.meta.h === 90,
+    `status=${safe2k.res.status} engine=${safe2k.engine} dims=${safe2k.meta && safe2k.meta.w}x${safe2k.meta && safe2k.meta.h}`);
+
+  const safe4k = await processReq('safe4k', 'off', 'testtoken');
+  check('safe4k-reencode', safe4k.res.status === 200 && safe4k.engine === 'ffmpeg-safe4k' && safe4k.meta && safe4k.meta.w === 160 && safe4k.meta.h === 90,
+    `status=${safe4k.res.status} engine=${safe4k.engine} dims=${safe4k.meta && safe4k.meta.w}x${safe4k.meta && safe4k.meta.h}`);
+
   const hlg = await processReq('auto', 'hlg', 'testtoken');
   check('hdr-hlg', hlg.res.status === 200 && hlg.engine === 'ffmpeg-hdr-hlg' && hlg.meta && hlg.meta.hdr === 'HLG' && hlg.meta.codec.startsWith('H.265 Main10'),
     `status=${hlg.res.status} engine=${hlg.engine} hdr=${hlg.meta && hlg.meta.hdr} codec=${hlg.meta && hlg.meta.codec}`);

@@ -6,6 +6,7 @@
 
 (() => {
   const ALLOWED = /^https:\/\/([a-z0-9-]+\.)*tiktok\.com(:\d+)?$/i;
+  const normMode = (v) => (v === 'hq' ? 'hq' : v === 'safe' || v === 'safe2k' || v === 'safe4k' ? v : 'auto');
   const isAB = (x) => !!x && Object.prototype.toString.call(x) === '[object ArrayBuffer]';
   let active = false;
 
@@ -46,7 +47,7 @@
     const headers = {
       'Tus-Resumable': '1.0.0',
       'Upload-Length': String(data.input.byteLength),
-      'Upload-Metadata': `name ${b64(data.name || 'video.mp4')},mode ${b64(data.mode === 'hq' ? 'hq' : data.mode === 'safe' ? 'safe' : 'auto')},hdr ${b64(String(data.hdr || 'off'))}`,
+      'Upload-Metadata': `name ${b64(data.name || 'video.mp4')},mode ${b64(normMode(data.mode))},hdr ${b64(String(data.hdr || 'off'))}`,
       'Content-Type': 'application/octet-stream',
     };
     if (data.token) headers.Authorization = 'Bearer ' + data.token;
@@ -185,7 +186,7 @@
 
   async function legacyRun(base, data) {
     const query = new URLSearchParams();
-    query.set('mode', data.mode === 'hq' ? 'hq' : data.mode === 'safe' ? 'safe' : 'auto');
+    query.set('mode', normMode(data.mode));
     query.set('hdr', String(data.hdr || 'off'));
     if (data.name) query.set('name', String(data.name).slice(0, 200));
     const headers = { 'Content-Type': 'application/octet-stream' };

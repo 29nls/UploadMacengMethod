@@ -5,11 +5,12 @@ Install:
 2. Open chrome://extensions (or edge://extensions) and enable Developer mode.
 3. Click Load unpacked and select the extracted folder.
 
-Fitur saat ini (v1.16.4): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
+Fitur saat ini (v1.16.5): patcher MP4 lokal (UploadMacengMethod FastStart) dengan pembaruan metadata encoder saja,
 re-encode lokal FFmpeg.wasm dengan tiga mode: FastStart otomatis (patch dulu, encode ulang bila perlu), HQ Encode
 (sisi pendek maksimal 1080, FPS dan tag HDR sumber dipertahankan, bitrate target dari sumber), dan TikTok-safe
-(1080p60 CFR, H.264 High 4.2, GOP 2 detik, 12-15 Mbps, AAC 192 kbps), analisis atom/metadata di TikTok Studio, dan
-halaman Pengaturan. Ikon ekstensi 16/32/48/128 disertakan.
+(1080p60 CFR, H.264 High 4.2, GOP 2 detik, 12-15 Mbps, AAC 192 kbps), TikTok-safe 2K (1440p60, High 5.1, 20-26 Mbps),
+dan TikTok-safe 4K (2160p60, High 5.2, 40-52 Mbps), analisis atom/metadata di TikTok Studio, cek kualitas hasil upload di
+halaman Pengaturan, dan halaman Pengaturan. Ikon ekstensi 16/32/48/128 disertakan.
 Payload publish TikTok tidak diubah dan tidak ada pencarian akun kecuali opsi "Normalisasi payload publish"
 diaktifkan (default MATI). Signature caption & mention
 @maceng.3gp opsional lewat tombol "Signature & mention caption" di Pengaturan (default MATI). Mode desktop
@@ -404,6 +405,18 @@ v1.15.3 - HDR gagal jelas saat encoder HEVC Main10 tidak tersedia
 - Test regresi 25-hdr-no-hardware-refuses dan 26-hdr-hardware-path
   ditambahkan (26/26 lulus).
 - Versi manifest dan footer: v1.15.3.
+
+
+v1.16.5 - Profil TikTok-safe 2K/4K, pengingat HD, dan cek kualitas
+------------------------------------------------
+
+- Mode TikTok-safe sekarang punya tiga profil: 1080p60 (High 4.2, 12-15 Mbps), 2K 1440p60 (High 5.1, 20-26 Mbps), dan 4K 2160p60 (High 5.2, 40-52 Mbps). Semua memakai 60 fps CFR, GOP 2 detik, dan AAC 192 kbps.
+- Kartu upload menampilkan pengingat "More options -> Allow high-quality uploads (Upload HD)" dan peringatan delivery untuk profil 2K/4K (TikTok bisa tetap menyajikan 1080p/720p).
+- Halaman Pengaturan mendapat bagian "Cek kualitas": tempel link video TikTok yang sudah diposting untuk melihat daftar rendition yang disajikan TikTok (resolusi, fps, bitrate, ukuran) dan membandingkannya dengan file terakhir yang dikirim dari kartu.
+- Server dan panel situs mendukung mode safe2k dan safe4k, plus pemilihan mode 2K/4K di situs.
+- Perbaikan: filter scale di encode lokal sekarang menyubstitusi ukuran sisi pendek dengan benar (sebelumnya `${e}` literal).
+- Test baru: test-quality.mjs, kasus safe2k/safe4k di test-reencode, test-upload-card, dan test-server.
+- Versi manifest dan footer: v1.16.5.
 
 
 v1.16.4 - Perbaikan versi server, metadata HDR, dan fallback mode encode

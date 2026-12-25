@@ -14,6 +14,7 @@ node tools/test-telegram.mjs
 node tools/test-webcodecs.mjs
 node tools/test-hdr.mjs
 node tools/test-server.mjs
+node tools/test-quality.mjs
 ```
 `node tools/test-patcher.mjs --built` runs the same suite against `GENERAL/patcher.js` (the patcher ships in both variants for local processing). Server setup and VPS migration: [`server/README.md`](server/README.md). Note: the upload-card suite's page observer sits on the input target, so it observes both the pick and the delivered pair; suppression below the target (window-capture `stopPropagation`) is proven by the `2-deliver` / `3-throws` / `3-two-inputs` cases, which the `claim()`-no-op mutant flips.
 
